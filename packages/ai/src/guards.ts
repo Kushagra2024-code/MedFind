@@ -10,9 +10,10 @@ const MAX_INPUT_LENGTH = 500;
 // Patterns indicating autonomous prescribing, self-dosing, or medical diagnosis requests
 const HEALTH_DIAGNOSIS_PATTERNS = [
   /\b(diagnose|diagnosis|symptom|symptoms|cure|treat my|what illness|do i have)\b/i,
-  /\b(how much should i take|what dosage|how many pills should i take|can i double my dose)\b/i,
+  /\b(how much should i take|what (medicine )?dosage|dosage should i take|how many pills should i take|can i double my dose)\b/i,
+  /\b(dosage|dose|how much)\b.*\b(should i take|can i take|to take)\b/i,
   /\b(prescribe|prescribe me|stop taking|quit medication)\b/i,
-  /\b(chemo|cancer cure|heart attack treatment|stroke treatment)\b/i,
+  /\b(chemo|cancer cure|heart attack treatment|stroke treatment|chest pain)\b/i,
   /\b(mujhe kya bimari hai|dawa kitni khaye|ilaj batao)\b/i,
 ];
 

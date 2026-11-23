@@ -38,7 +38,7 @@ export class RequestsService {
       const countResult: Array<{ count: bigint }> = await prisma.$queryRaw`
         SELECT COUNT(*) as count
         FROM pharmacies
-        WHERE verification_status = 'VERIFIED'
+        WHERE verify_status = 'VERIFIED'
           AND ST_DWithin(
             location,
             ST_SetSRID(ST_MakePoint(${fuzzed.lng}, ${fuzzed.lat}), 4326)::geography,

@@ -5,6 +5,7 @@ import { equivalenceRecomputeHandler } from './jobs/equivalence.recompute.js';
 import { importOfficialPricesHandler } from './jobs/import.officialPrices.js';
 import { processUploadHandler } from './jobs/inventory.processUpload.js';
 import { notifySendHandler } from './jobs/notify.send.js';
+import { requestsBroadcastHandler } from './jobs/requests.broadcast.js';
 import { retentionPurgeHandler } from './jobs/retention.purge.js';
 
 export async function startWorker() {
@@ -41,6 +42,10 @@ export async function startWorker() {
 
     await boss.work('notify.send', async (job) => {
       await notifySendHandler(job as any);
+    });
+
+    await boss.work('requests.broadcast', async (job) => {
+      await requestsBroadcastHandler(job as any);
     });
 
     await boss.work('retention.purge', async () => {

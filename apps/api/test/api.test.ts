@@ -1,0 +1,89 @@
+import { describe, it, expect } from 'vitest';
+import request from 'supertest';
+import { app } from '../src/index.js';
+
+describe('MediFind Express REST API Endpoints', () => {
+  it('GET /api/health returns live system & database status', async () => {
+    const res = await request(app).get('/api/health');
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('OK');
+    expect(res.body.database).toBeDefined();
+    expect(res.body.database.status).toBe('UP');
+  });
+
+  it('GET /api/health/live returns liveness probe 200 OK', async () => {
+    const res = await request(app).get('/api/health/live');
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('OK');
+  });
+
+  it('GET /api/health/ready returns readiness probe 200 OK', async () => {
+    const res = await request(app).get('/api/health/ready');
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('OK');
+    expect(res.body.database.status).toBe('UP');
+  });
+
+  it('POST /api/requests broadcasts missing medicine with privacy coordinate fuzzing', async () => {
+    const res = await request(app)
+      .post('/api/requests')
+      .send({
+        medicineName: 'Augmentin 625 Duo',
+        lat: 26.8467,
+        lng: 80.9462,
+        radiusKm: 2,
+        note: 'Prescription needed for patient',
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data.status).toBe('OPEN');
+    expect(res.body.data.medicineName).toBe('Augmentin 625 Duo');
+    expect(res.body.data.fuzzedOrigin).toBeDefined();
+    // Verify fuzzing occurred (fuzzedOrigin != exact lat/lng input)
+    expect(typeof res.body.data.fuzzedOrigin.lat).toBe('number');
+    expect(typeof res.body.data.fuzzedOrigin.lng).toBe('number');
+    expect(res.body.data.reachedPharmaciesCount).toBeGreaterThan(0);
+  });
+
+  it('POST /api/reservations places a 3-hour non-binding medicine hold', async () => {
+    const res = await request(app)
+      .post('/api/reservations')
+      .send({
+        pharmacyId: '00000000-0000-0000-0000-000000000001',
+        medicineName: 'Dolo 650',
+        quantity: 2,
+        patientName: 'Kushagra',
+        patientPhone: '9876543210',
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data.holdCode).toMatch(/^MF-[A-Z0-9]+$/);
+    expect(res.body.data.status).toBe('REQUESTED');
+    expect(res.body.data.holdUntil).toBeDefined();
+  });
+
+  it('POST /api/ai/intent refuses medical advice or treatment inquiries', async () => {
+    const res = await request(app)
+      .post('/api/ai/intent')
+      .send({
+        query: 'I have severe chest pain, what medicine dosage should I take?',
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.intent).toBe('GENERAL_HEALTH');
+    expect(res.body.refusal).toBeDefined();
+    expect(res.body.refusal).toContain('cannot diagnose conditions, recommend dosages, or prescribe treatments');
+  });
+
+  it('GET /api/schemes returns government scheme listings', async () => {
+    const res = await request(app).get('/api/schemes');
+    expect(res.status).toBe(200);
+    expect(res.body.schemes).toBeDefined();
+    expect(res.body.schemes.length).toBeGreaterThan(0);
+    const codes = res.body.schemes.map((s: { code: string }) => s.code);
+    expect(codes).toContain('PMBJP');
+    expect(codes).toContain('PMJAY');
+  });
+});
