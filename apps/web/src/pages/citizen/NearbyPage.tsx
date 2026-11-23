@@ -7,12 +7,16 @@ import {
   CheckCircle2,
   XCircle,
   Building,
+  Clock,
+  Radio,
 } from 'lucide-react';
 import { useNearby } from '../../hooks/useNearby';
 import { Pharmacy } from '../../types';
 import { FreshnessBadge } from '../../components/ui/FreshnessBadge';
 import { PriceCell } from '../../components/ui/PriceCell';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
+import { ReservationModal } from '../../components/reservation/ReservationModal';
+import { MissingMedicineModal } from '../../components/citizen/MissingMedicineModal';
 
 // Lazy-load Leaflet map component to keep initial bundle size ≤ 250 KB gzipped
 const NearbyMap = lazy(() => import('../../components/map/NearbyMap'));
@@ -26,6 +30,8 @@ export const NearbyPage: React.FC = () => {
   const [inStockOnly, setInStockOnly] = useState(false);
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [selectedPharmacy, setSelectedPharmacy] = useState<Pharmacy | null>(null);
+  const [selectedPharmacyForHold, setSelectedPharmacyForHold] = useState<Pharmacy | null>(null);
+  const [isMissingModalOpen, setIsMissingModalOpen] = useState(false);
 
   const { data, isLoading, userLocation, geoError } = useNearby({
     medicineId,
@@ -97,6 +103,16 @@ export const NearbyPage: React.FC = () => {
           >
             <span>{t('nearbyPage.filterVerifiedOnly')}</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setIsMissingModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 min-h-[44px] transition-colors sm:ml-auto"
+            title="Broadcast missing medicine demand alert to local pharmacies"
+          >
+            <Radio className="w-3.5 h-3.5 text-amber-700 animate-pulse" />
+            <span>Missing Stock? Broadcast Alert</span>
+          </button>
         </div>
       </div>
 
@@ -118,8 +134,22 @@ export const NearbyPage: React.FC = () => {
               <LoadingSpinner size="lg" />
             </div>
           ) : filteredPharmacies.length === 0 ? (
-            <div className="p-8 text-center bg-white rounded-2xl border border-slate-200 text-slate-500">
-              No pharmacies match the selected filters in this radius.
+            <div className="p-8 text-center bg-white rounded-3xl border border-slate-200 text-slate-600 space-y-3">
+              <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center mx-auto">
+                <Radio className="w-6 h-6 animate-pulse" />
+              </div>
+              <h3 className="text-base font-bold text-slate-900">No pharmacies found with current filters</h3>
+              <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                Looking for a medicine that isn't in stock nearby? Broadcast an anonymous request to alert licensed local pharmacies.
+              </p>
+              <button
+                type="button"
+                onClick={() => setIsMissingModalOpen(true)}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-sm transition-colors"
+              >
+                <Radio className="w-4 h-4" />
+                <span>Broadcast Missing Medicine Request</span>
+              </button>
             </div>
           ) : (
             filteredPharmacies.map((pharmacy) => (
@@ -187,6 +217,17 @@ export const NearbyPage: React.FC = () => {
                     <span>{t('nearbyPage.getDirections')}</span>
                   </a>
 
+                  {pharmacy.inStock && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPharmacyForHold(pharmacy)}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-semibold text-xs min-h-[44px] transition-colors"
+                    >
+                      <Clock className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Hold 3h</span>
+                    </button>
+                  )}
+
                   {pharmacy.phone && (
                     <a
                       href={`tel:${pharmacy.phone}`}
@@ -225,6 +266,22 @@ export const NearbyPage: React.FC = () => {
           </Suspense>
         </section>
       </div>
+
+      {/* 3-Hour Medicine Hold Reservation Modal */}
+      <ReservationModal
+        isOpen={!!selectedPharmacyForHold}
+        onClose={() => setSelectedPharmacyForHold(null)}
+        medicineName="Prescribed Medicine"
+        pharmacyName={selectedPharmacyForHold?.name || ''}
+        pricePaise={selectedPharmacyForHold?.pricePaise || 2000}
+      />
+
+      {/* Missing Medicine Broadcast Modal */}
+      <MissingMedicineModal
+        isOpen={isMissingModalOpen}
+        onClose={() => setIsMissingModalOpen(false)}
+        initialCoords={userLocation || undefined}
+      />
     </main>
   );
 };

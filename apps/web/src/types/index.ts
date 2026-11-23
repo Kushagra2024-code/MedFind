@@ -167,3 +167,50 @@ export interface PharmacyVerificationItem {
   status: 'PENDING' | 'VERIFIED' | 'REJECTED';
   rejectionReason?: string;
 }
+
+export interface SchemeEligibilityItem {
+  id: number;
+  text: { en: string; hi: string };
+  isChecklistOnly: boolean;
+}
+
+export interface SchemeDocumentItem {
+  id: number;
+  name: { en: string; hi: string };
+  mandatory: boolean;
+}
+
+export interface Scheme {
+  id: number;
+  code: string;
+  level: 'CENTRAL' | 'STATE';
+  state?: string | null;
+  title: { en: string; hi: string };
+  summary: { en: string; hi: string };
+  benefits: { en: string; hi: string };
+  steps: { en: string; hi: string };
+  officialUrl: string;
+  lastVerifiedAt: string;
+  eligibilityItems: SchemeEligibilityItem[];
+  documents: SchemeDocumentItem[];
+}
+
+export interface BasketItem {
+  medicine: Medicine;
+  quantityPerDay: number;
+  daysPerMonth: number;
+  monthlyQuantity: number;
+  alternative?: MedicineAlternative;
+}
+
+export interface ReservationRequest {
+  id: string;
+  medicineId: string;
+  medicineName: string;
+  pharmacyId: string;
+  pharmacyName: string;
+  quantity: number;
+  holdUntil: string;
+  status: 'REQUESTED' | 'ACCEPTED' | 'DECLINED' | 'EXPIRED';
+  createdAt: string;
+}

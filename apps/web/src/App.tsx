@@ -12,6 +12,10 @@ const SearchPage = lazy(() => import('./pages/citizen/SearchPage').then((m) => (
 const MedicineDetailPage = lazy(() => import('./pages/citizen/MedicineDetailPage').then((m) => ({ default: m.MedicineDetailPage })));
 const NearbyPage = lazy(() => import('./pages/citizen/NearbyPage').then((m) => ({ default: m.NearbyPage })));
 const PriceComparePage = lazy(() => import('./pages/citizen/PriceComparePage').then((m) => ({ default: m.PriceComparePage })));
+const SchemesPage = lazy(() => import('./pages/citizen/SchemesPage').then((m) => ({ default: m.SchemesPage })));
+const AffordabilityCalculatorPage = lazy(() => import('./pages/citizen/AffordabilityCalculatorPage').then((m) => ({ default: m.AffordabilityCalculatorPage })));
+
+import { AiAssistantDrawer } from './components/ai/AiAssistantDrawer';
 
 const PharmacyRegisterPage = lazy(() => import('./pages/pharmacy/RegisterPage').then((m) => ({ default: m.RegisterPage })));
 const PharmacyDashboardPage = lazy(() => import('./pages/pharmacy/DashboardPage').then((m) => ({ default: m.DashboardPage })));
@@ -48,6 +52,8 @@ export const App: React.FC = () => {
             <Route path="/medicines/:id" element={<MedicineDetailPage />} />
             <Route path="/nearby" element={<NearbyPage />} />
             <Route path="/compare" element={<PriceComparePage />} />
+            <Route path="/schemes" element={<SchemesPage />} />
+            <Route path="/calculator" element={<AffordabilityCalculatorPage />} />
 
             {/* Tree 2: Pharmacy Portal Routes */}
             <Route path="/pharmacy/register" element={<PharmacyRegisterPage />} />
@@ -112,6 +118,9 @@ export const App: React.FC = () => {
           </Routes>
         </Suspense>
       </ErrorBoundary>
+
+      {/* Grounded Healthcare & Scheme AI Assistant */}
+      <AiAssistantDrawer />
 
       {/* Persistent App Footer */}
       <Footer />

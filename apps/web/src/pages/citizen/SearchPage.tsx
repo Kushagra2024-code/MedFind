@@ -10,10 +10,14 @@ import {
   ShieldCheck,
   Building2,
   AlertCircle,
+  Camera,
+  Radio,
 } from 'lucide-react';
 import { useSearch } from '../../hooks/useSearch';
 import { PriceCell } from '../../components/ui/PriceCell';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
+import { StripOcrModal } from '../../components/ocr/StripOcrModal';
+import { MissingMedicineModal } from '../../components/citizen/MissingMedicineModal';
 
 const POPULAR_SEARCHES = ['Dolo 650', 'Augmentin 625', 'Metformin 500', 'Telmisartan 40', 'Pantocid 40'];
 
@@ -24,6 +28,8 @@ export const SearchPage: React.FC = () => {
 
   const [inputVal, setInputVal] = useState(queryParam);
   const [isListening, setIsListening] = useState(false);
+  const [ocrModalOpen, setOcrModalOpen] = useState(false);
+  const [isMissingModalOpen, setIsMissingModalOpen] = useState(false);
 
   // Sync state if queryParam changes via browser navigation
   useEffect(() => {
@@ -123,6 +129,17 @@ export const SearchPage: React.FC = () => {
                 className="w-full bg-transparent px-2 py-3 text-slate-900 placeholder:text-slate-400 focus:outline-none text-base sm:text-lg font-medium"
               />
 
+              {/* Camera OCR Scan Button */}
+              <button
+                type="button"
+                onClick={() => setOcrModalOpen(true)}
+                aria-label="Scan Medicine Strip Photo"
+                title="Scan Medicine Strip (OCR)"
+                className="p-2.5 rounded-xl text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
+              >
+                <Camera className="w-5 h-5" aria-hidden="true" />
+              </button>
+
               {/* Voice Search Button */}
               <button
                 type="button"
@@ -190,9 +207,22 @@ export const SearchPage: React.FC = () => {
             </div>
 
             {data.medicines.length === 0 ? (
-              <div className="p-8 text-center bg-white rounded-2xl border border-slate-200 shadow-sm">
-                <p className="text-lg font-semibold text-slate-800 mb-1">{t('searchPage.noResults')}</p>
-                <p className="text-sm text-slate-500 max-w-md mx-auto">{t('searchPage.noResultsHint')}</p>
+              <div className="p-8 text-center bg-white rounded-3xl border border-slate-200 shadow-sm space-y-4">
+                <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center mx-auto">
+                  <Radio className="w-6 h-6 animate-pulse" />
+                </div>
+                <div>
+                  <p className="text-lg font-bold text-slate-800 mb-1">{t('searchPage.noResults')}</p>
+                  <p className="text-xs text-slate-500 max-w-md mx-auto">{t('searchPage.noResultsHint')}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsMissingModalOpen(true)}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-sm transition-colors"
+                >
+                  <Radio className="w-4 h-4" />
+                  <span>Broadcast Missing Request for "{queryParam}"</span>
+                </button>
               </div>
             ) : (
               <div className="space-y-4">
@@ -291,6 +321,16 @@ export const SearchPage: React.FC = () => {
           </div>
         )}
       </section>
+
+      {/* Mandatory User-Confirmed Strip OCR Modal */}
+      <StripOcrModal isOpen={ocrModalOpen} onClose={() => setOcrModalOpen(false)} />
+
+      {/* Missing Medicine Broadcast Modal */}
+      <MissingMedicineModal
+        isOpen={isMissingModalOpen}
+        onClose={() => setIsMissingModalOpen(false)}
+        initialMedicineName={queryParam}
+      />
     </main>
   );
 };

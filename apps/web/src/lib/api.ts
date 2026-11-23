@@ -6,6 +6,7 @@ import {
   MOCK_INVENTORY,
   MOCK_REVIEW_TASKS,
   MOCK_VERIFICATIONS,
+  MOCK_SCHEMES,
 } from './mockData';
 
 const BASE_URL = import.meta.env.VITE_API_URL || '/api';
@@ -177,6 +178,27 @@ class ApiClient {
     // 6. Reviewer tasks: /api/admin/reviews
     if (endpoint.includes('/admin/reviews')) {
       return { tasks: MOCK_REVIEW_TASKS } as unknown as T;
+    }
+
+    // 7. Schemes: /api/schemes
+    if (endpoint.includes('/schemes')) {
+      const parts = endpoint.split('/schemes/');
+      if (parts[1]) {
+        const code = parts[1].split('?')[0].toUpperCase();
+        const found = MOCK_SCHEMES.find((s) => s.code === code) || MOCK_SCHEMES[0];
+        return { scheme: found } as unknown as T;
+      }
+      return { schemes: MOCK_SCHEMES } as unknown as T;
+    }
+
+    // 8. AI Chat: /api/ai/chat
+    if (endpoint.includes('/ai/chat')) {
+      return {
+        reply: 'Jan Aushadhi Kendras (PMBJP) provide quality generic medicines at 50% to 90% cheaper rates than branded equivalents. You can search any medicine on MediFind to see its PMBJP equivalent and nearby Kendra locations.',
+        isRefusal: false,
+        intent: 'SCHEME_INFO',
+        suggestedAction: 'EXPLORE_SCHEMES',
+      } as unknown as T;
     }
 
     return {} as T;

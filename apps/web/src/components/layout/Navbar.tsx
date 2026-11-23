@@ -12,6 +12,9 @@ import {
   X,
   LogIn,
   LogOut,
+  Calculator,
+  BookOpen,
+  Eye,
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { setLanguage } from '../../i18n/config';
@@ -21,7 +24,20 @@ export const Navbar: React.FC = () => {
   const { t, i18n } = useTranslation();
   const { user, isAuthenticated, logout, setDemoUser } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [accessibleMode, setAccessibleMode] = useState(false);
   const location = useLocation();
+
+  const toggleAccessibleMode = () => {
+    setAccessibleMode((prev) => {
+      const next = !prev;
+      if (next) {
+        document.documentElement.classList.add('accessible-mode');
+      } else {
+        document.documentElement.classList.remove('accessible-mode');
+      }
+      return next;
+    });
+  };
 
   const currentLang = i18n.language === 'hi' ? 'hi' : 'en';
 
@@ -88,6 +104,16 @@ export const Navbar: React.FC = () => {
               <span>{t('nav.compare')}</span>
             </Link>
 
+            <Link to="/calculator" className={linkClass('/calculator')}>
+              <Calculator className="w-4 h-4" aria-hidden="true" />
+              <span>Calculator</span>
+            </Link>
+
+            <Link to="/schemes" className={linkClass('/schemes')}>
+              <BookOpen className="w-4 h-4" aria-hidden="true" />
+              <span>Schemes</span>
+            </Link>
+
             <Link to="/pharmacy/dashboard" className={linkClass('/pharmacy')}>
               <Building2 className="w-4 h-4" aria-hidden="true" />
               <span>{t('nav.pharmacyPortal')}</span>
@@ -101,6 +127,21 @@ export const Navbar: React.FC = () => {
 
           {/* Right Controls: Language & Auth */}
           <div className="hidden md:flex items-center gap-3">
+            {/* Low-Literacy / Accessibility Mode Toggle */}
+            <button
+              onClick={toggleAccessibleMode}
+              aria-label="Toggle Large Text / High Contrast Accessible Mode"
+              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg min-h-[44px] min-w-[44px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                accessibleMode
+                  ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+              title="Toggle Large Text / Low-Literacy Mode"
+            >
+              <Eye className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+              <span>Aa {accessibleMode ? 'On' : ''}</span>
+            </button>
+
             {/* Language Toggle */}
             <button
               onClick={toggleLanguage}
@@ -210,6 +251,24 @@ export const Navbar: React.FC = () => {
           >
             <BarChart2 className="w-5 h-5 text-emerald-600" aria-hidden="true" />
             <span>{t('nav.compare')}</span>
+          </Link>
+
+          <Link
+            to="/calculator"
+            onClick={() => setMobileMenuOpen(false)}
+            className="flex items-center gap-3 px-3 py-3 rounded-lg text-base font-medium text-slate-800 hover:bg-slate-50 min-h-[44px]"
+          >
+            <Calculator className="w-5 h-5 text-emerald-600" aria-hidden="true" />
+            <span>Calculator</span>
+          </Link>
+
+          <Link
+            to="/schemes"
+            onClick={() => setMobileMenuOpen(false)}
+            className="flex items-center gap-3 px-3 py-3 rounded-lg text-base font-medium text-slate-800 hover:bg-slate-50 min-h-[44px]"
+          >
+            <BookOpen className="w-5 h-5 text-emerald-600" aria-hidden="true" />
+            <span>Schemes</span>
           </Link>
 
           <Link

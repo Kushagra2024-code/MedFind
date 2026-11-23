@@ -30,3 +30,15 @@
   margin: 0.75rem !important;
   line-height: 1.4 !important;
 }
+
+/* Low-literacy & Accessible High-Contrast / Large Text Mode */
+html.accessible-mode {
+  font-size: 115%;
+}
+html.accessible-mode button,
+html.accessible-mode a,
+html.accessible-mode input,
+html.accessible-mode select {
+  min-height: 48px !important;
+}
+

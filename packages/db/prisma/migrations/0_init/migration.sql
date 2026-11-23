@@ -5,6 +5,12 @@ CREATE EXTENSION IF NOT EXISTS unaccent;
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 CREATE EXTENSION IF NOT EXISTS citext;
 
+CREATE OR REPLACE FUNCTION immutable_unaccent(text)
+  RETURNS text AS
+$func$
+SELECT public.unaccent('public.unaccent', $1);
+$func$ LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT;
+
 -- Enums
 CREATE TYPE user_role AS ENUM ('CITIZEN', 'PHARMACY_OWNER', 'PHARMACY_STAFF', 'CLINICAL_REVIEWER', 'ADMIN');
 CREATE TYPE pharmacy_kind AS ENUM ('PARTNER', 'DIRECTORY', 'JAN_AUSHADHI_KENDRA');
@@ -24,7 +30,7 @@ CREATE TYPE input_mode AS ENUM ('TEXT', 'VOICE', 'OCR', 'BARCODE');
 CREATE TABLE manufacturers (
   id serial PRIMARY KEY,
   name text NOT NULL UNIQUE,
-  name_norm text GENERATED ALWAYS AS (lower(unaccent(name))) STORED,
+  name_norm text GENERATED ALWAYS AS (lower(immutable_unaccent(name))) STORED,
   country text DEFAULT 'IN',
   verified boolean NOT NULL DEFAULT false
 );
@@ -32,7 +38,7 @@ CREATE TABLE manufacturers (
 CREATE TABLE ingredients (
   id serial PRIMARY KEY,
   inn_name text NOT NULL UNIQUE,
-  inn_norm text GENERATED ALWAYS AS (lower(unaccent(inn_name))) STORED,
+  inn_norm text GENERATED ALWAYS AS (lower(immutable_unaccent(inn_name))) STORED,
   atc_code text
 );
 
@@ -330,7 +336,7 @@ CREATE TABLE audit_logs (
   before jsonb,
   after jsonb,
   ip_hash text,
-  createdAt timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now()
 );
 
 -- ====================================================

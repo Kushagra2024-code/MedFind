@@ -29,6 +29,14 @@ export class HealthController {
       version: '0.1.0',
     });
   }
+
+  live(_req: Request, res: Response): void {
+    res.status(200).json({ status: 'OK', uptime: Math.floor(process.uptime()) });
+  }
+
+  async ready(req: Request, res: Response): Promise<void> {
+    await this.check(req, res);
+  }
 }
 
 export const healthController = new HealthController();

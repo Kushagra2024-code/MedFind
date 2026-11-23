@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -6,12 +6,14 @@ import {
   MapPin,
   TrendingDown,
   AlertCircle,
+  Clock,
 } from 'lucide-react';
 import { useMedicineDetail, useMedicineSubstitutes } from '../../hooks/useSearch';
 import { TierBadge } from '../../components/ui/TierBadge';
 import { PriceCell } from '../../components/ui/PriceCell';
 import { ClinicalNotice } from '../../components/ui/ClinicalNotice';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
+import { ReservationModal } from '../../components/reservation/ReservationModal';
 
 export const MedicineDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -19,6 +21,12 @@ export const MedicineDetailPage: React.FC = () => {
 
   const { data: medicine, isLoading: medLoading, isError: medError } = useMedicineDetail(id);
   const { data: subsData, isLoading: subsLoading } = useMedicineSubstitutes(id);
+
+  const [reserveTarget, setReserveTarget] = useState<{
+    medicineName: string;
+    pharmacyName?: string;
+    pricePaise: number;
+  } | null>(null);
 
   if (medLoading) {
     return (
@@ -101,6 +109,19 @@ export const MedicineDetailPage: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setReserveTarget({
+                    medicineName: medicine.name,
+                    pricePaise: medicine.mrpPaise,
+                  })
+                }
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-semibold text-sm transition-colors min-h-[44px]"
+              >
+                <Clock className="w-4 h-4 text-emerald-600" aria-hidden="true" />
+                <span>Hold 3h</span>
+              </button>
               <Link
                 to={`/nearby?medicineId=${medicine.id}`}
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-sm transition-colors min-h-[44px] min-w-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
@@ -210,20 +231,44 @@ export const MedicineDetailPage: React.FC = () => {
                     <PriceCell paise={alt.pricePaise} size="lg" />
                   </div>
 
-                  <Link
-                    to={`/nearby?medicineId=${alt.medicine.id}`}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-sm transition-colors min-h-[44px] min-w-[44px]"
-                    aria-label={`Find nearby stock for ${alt.medicine.name}`}
-                  >
-                    <MapPin className="w-4 h-4" aria-hidden="true" />
-                    <span>Find Stock</span>
-                  </Link>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setReserveTarget({
+                          medicineName: alt.medicine.name,
+                          pricePaise: alt.pricePaise,
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-semibold text-xs transition-colors min-h-[44px]"
+                    >
+                      <Clock className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                      <span>Hold 3h</span>
+                    </button>
+                    <Link
+                      to={`/nearby?medicineId=${alt.medicine.id}`}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-sm transition-colors min-h-[44px] min-w-[44px]"
+                      aria-label={`Find nearby stock for ${alt.medicine.name}`}
+                    >
+                      <MapPin className="w-4 h-4" aria-hidden="true" />
+                      <span>Find Stock</span>
+                    </Link>
+                  </div>
                 </div>
               </article>
             ))}
           </div>
         )}
       </section>
+
+      {/* 3-Hour Medicine Hold Modal */}
+      <ReservationModal
+        isOpen={!!reserveTarget}
+        onClose={() => setReserveTarget(null)}
+        medicineName={reserveTarget?.medicineName || ''}
+        pharmacyName={reserveTarget?.pharmacyName || 'Nearest In-Stock Partner Pharmacy'}
+        pricePaise={reserveTarget?.pricePaise || 2000}
+      />
     </main>
   );
 };

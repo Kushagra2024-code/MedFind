@@ -1,4 +1,4 @@
-import { Medicine, MedicineAlternative, Pharmacy, InventoryItem, ReviewTask, PharmacyVerificationItem } from '../types';
+import { Medicine, MedicineAlternative, Pharmacy, InventoryItem, ReviewTask, PharmacyVerificationItem, Scheme } from '../types';
 
 export const MOCK_MEDICINES: Medicine[] = [
   {
@@ -514,5 +514,102 @@ export const MOCK_VERIFICATIONS: PharmacyVerificationItem[] = [
     licenceDocUrl: 'https://example.com/licences/greencross-form20-21.pdf',
     submittedAt: new Date(Date.now() - 28 * 3600 * 1000).toISOString(),
     status: 'PENDING',
+  },
+];
+
+export const MOCK_SCHEMES: Scheme[] = [
+  {
+    id: 1,
+    code: 'PMBJP',
+    level: 'CENTRAL',
+    state: null,
+    title: {
+      en: 'Pradhan Mantri Bhartiya Janaushadhi Pariyojana',
+      hi: 'प्रधानमंत्री भारतीय जनऔषधि परियोजना',
+    },
+    summary: {
+      en: 'Central government initiative providing quality generic medicines at 50% to 90% lower prices compared to branded equivalents through a nationwide network of Jan Aushadhi Kendras.',
+      hi: 'जनऔषधि केंद्रों के माध्यम से ब्रांडेड दवाओं की तुलना में 50% से 90% सस्ती कीमतों पर गुणवत्तापूर्ण जेनेरिक दवाएं प्रदान करने की केंद्र सरकार की पहल।',
+    },
+    benefits: {
+      en: 'Access to over 1,800+ essential medicines and 300+ surgical equipment at significantly reduced prices with WHO-GMP certified standards.',
+      hi: 'डब्लूएचओ-जीएमपी प्रमाणित मानकों के साथ 1,800+ आवश्यक दवाओं और 300+ सर्जिकल उपकरणों तक भारी छूट पर पहुंच।',
+    },
+    steps: {
+      en: '1. Ask your doctor for generic prescription or note active salt name.\n2. Locate your nearest Kendra on the MediFind map.\n3. Show prescription and purchase at published government rates.',
+      hi: '1. अपने डॉक्टर से जेनेरिक पर्चे के लिए कहें या साल्ट का नाम नोट करें।\n2. मेडीफाइंड मानचित्र पर अपना निकटतम केंद्र खोजें।\n3. पर्चा दिखाएं और निर्धारित सरकारी दरों पर खरीदें।',
+    },
+    officialUrl: 'https://janaushadhi.gov.in/',
+    lastVerifiedAt: '2026-01-01',
+    eligibilityItems: [
+      { id: 1, text: { en: 'Open to all Indian citizens regardless of income', hi: 'आय सीमा के बिना सभी भारतीय नागरिकों के लिए उपलब्ध' }, isChecklistOnly: true },
+      { id: 2, text: { en: 'Valid medical prescription with doctor stamp', hi: 'डॉक्टर की मोहर वाला वैध चिकित्सीय पर्चा' }, isChecklistOnly: true },
+    ],
+    documents: [
+      { id: 1, name: { en: 'Valid Doctor Prescription', hi: 'वैध डॉक्टर का पर्चा' }, mandatory: true },
+      { id: 2, name: { en: 'Identity Card (Aadhaar / Voter ID - optional)', hi: 'पहचान पत्र (आधार / वोटर आईडी - वैकल्पिक)' }, mandatory: false },
+    ],
+  },
+  {
+    id: 2,
+    code: 'PMJAY',
+    level: 'CENTRAL',
+    state: null,
+    title: {
+      en: 'Ayushman Bharat Pradhan Mantri Jan Arogya Yojana',
+      hi: 'आयुष्मान भारत प्रधानमंत्री जन आरोग्य योजना (PM-JAY)',
+    },
+    summary: {
+      en: 'Worlds largest health assurance scheme providing comprehensive health cover of ₹5 lakh per eligible family per year for secondary and tertiary care hospitalization.',
+      hi: 'द्वितीयक और तृतीयक देखभाल अस्पताल में भर्ती के लिए प्रति पात्र परिवार ₹5 लाख प्रति वर्ष का व्यापक स्वास्थ्य कवर प्रदान करने वाली दुनिया की सबसे बड़ी स्वास्थ्य बीमा योजना।',
+    },
+    benefits: {
+      en: 'Cashless and paperless access to services at empaneled public and private hospitals across India covering 1,949 medical packages.',
+      hi: 'देश भर के सूचीबद्ध सरकारी और निजी अस्पतालों में 1,949 चिकित्सा पैकेजों को कवर करने वाली कैशलेस और पेपरलेस सुविधा।',
+    },
+    steps: {
+      en: '1. Check your name in SECC 2011 database or PM-JAY beneficiary list.\n2. Verify eligibility at any Common Service Centre (CSC) or empaneled hospital.\n3. Receive your Golden Ayushman Card.\n4. Access cashless treatment.',
+      hi: '1. एसईसीसी 2011 डेटाबेस या पीएम-जय लाभार्थी सूची में अपना नाम जांचें।\n2. किसी भी सीएससी या सूचीबद्ध अस्पताल में पात्रता सत्यापित करें।\n3. अपना गोल्डन आयुष्मान कार्ड प्राप्त करें।\n4. कैशलेस उपचार प्राप्त करें।',
+    },
+    officialUrl: 'https://pmjay.gov.in/',
+    lastVerifiedAt: '2026-01-01',
+    eligibilityItems: [
+      { id: 1, text: { en: 'Families identified in SECC 2011 rural (D1 to D7 criteria) or urban occupational categories', hi: 'एसईसीसी 2011 में ग्रामीण या शहरी व्यावसायिक श्रेणियों में चिन्हित परिवार' }, isChecklistOnly: true },
+      { id: 2, text: { en: 'Senior citizens aged 70+ (under expanded Ayushman Bharat coverage)', hi: '70 वर्ष या उससे अधिक आयु के वरिष्ठ नागरिक (विस्तारित आयुष्मान भारत के अंतर्गत)' }, isChecklistOnly: true },
+    ],
+    documents: [
+      { id: 1, name: { en: 'Aadhaar Card (for identity authentication)', hi: 'आधार कार्ड (पहचान सत्यापन हेतु)' }, mandatory: true },
+      { id: 2, name: { en: 'Ration Card or Family Identification Document', hi: 'राशन कार्ड या परिवार पहचान पत्र' }, mandatory: true },
+    ],
+  },
+  {
+    id: 3,
+    code: 'UP-FREE-DRUGS',
+    level: 'STATE',
+    state: 'Uttar Pradesh',
+    title: {
+      en: 'UP Mukhyamantri Nishulk Dawa Yojana',
+      hi: 'उत्तर प्रदेश मुख्यमंत्री निःशुल्क दवा वितरण योजना',
+    },
+    summary: {
+      en: 'State government initiative providing essential generic medicines completely free of cost to patients visiting government hospitals, CHCs, and PHCs across Uttar Pradesh.',
+      hi: 'उत्तर प्रदेश के सरकारी अस्पतालों, सीएचसी और पीएचसी में आने वाले मरीजों को आवश्यक जेनेरिक दवाएं पूरी तरह से मुफ्त प्रदान करने की राज्य सरकार की पहल।',
+    },
+    benefits: {
+      en: '100% free distribution of essential list medications during outpatient (OPD) and inpatient (IPD) visits.',
+      hi: 'ओपीडी और आईपीडी परामर्श के दौरान आवश्यक दवाओं का 100% निःशुल्क वितरण।',
+    },
+    steps: {
+      en: '1. Visit nearest government District Hospital, Community Health Centre (CHC), or Primary Health Centre (PHC).\n2. Obtain OPD slip and doctor consultation.\n3. Collect prescribed listed medicines from the in-house hospital dispensary counter at zero charge.',
+      hi: '1. नजदीकी सरकारी जिला अस्पताल, सामुदायिक स्वास्थ्य केंद्र (सीएचसी) या प्राथमिक स्वास्थ्य केंद्र (पीएचसी) पर जाएं।\n2. ओपीडी पर्ची लें और डॉक्टर से परामर्श करें।\n3. अस्पताल के दवा वितरण काउंटर से निर्धारित दवाएं शून्य शुल्क पर प्राप्त करें।',
+    },
+    officialUrl: 'https://up-health.in/',
+    lastVerifiedAt: '2026-01-01',
+    eligibilityItems: [
+      { id: 1, text: { en: 'All residents of Uttar Pradesh visiting public healthcare facilities', hi: 'सरकारी स्वास्थ्य केंद्रों में आने वाले उत्तर प्रदेश के सभी निवासी' }, isChecklistOnly: true },
+    ],
+    documents: [
+      { id: 1, name: { en: 'Government Hospital OPD Consultation Slip', hi: 'सरकारी अस्पताल ओपीडी परामर्श पर्ची' }, mandatory: true },
+    ],
   },
 ];
