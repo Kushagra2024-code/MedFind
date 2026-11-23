@@ -11,7 +11,7 @@ export class HealthController {
       await prisma.$queryRaw`SELECT 1`;
     } catch (err: any) {
       dbStatus = 'DOWN';
-      dbError = err.message;
+      dbError = process.env.NODE_ENV === 'production' ? 'Database connection error' : err.message;
     }
 
     const latencyMs = Date.now() - start;

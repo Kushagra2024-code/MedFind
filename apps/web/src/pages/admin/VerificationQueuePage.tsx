@@ -10,6 +10,21 @@ import { PharmacyVerificationItem } from '../../types';
 import { MOCK_VERIFICATIONS } from '../../lib/mockData';
 import { apiClient } from '../../lib/api';
 
+function getSafeDocumentUrl(url?: string): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  // Strictly permit safe HTTP, HTTPS, blob, or root-relative URLs
+  if (
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('/') ||
+    trimmed.startsWith('blob:')
+  ) {
+    return trimmed;
+  }
+  return null;
+}
+
 export const VerificationQueuePage: React.FC = () => {
   const { t } = useTranslation();
   const [items, setItems] = useState<PharmacyVerificationItem[]>(MOCK_VERIFICATIONS);
@@ -109,16 +124,29 @@ export const VerificationQueuePage: React.FC = () => {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <a
-                    href={item.licenceDocUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-semibold min-h-[44px]"
-                  >
-                    <FileText className="w-4 h-4 text-emerald-600" aria-hidden="true" />
-                    <span>{t('admin.viewDocument')}</span>
-                    <ExternalLink className="w-3 h-3 text-slate-400" aria-hidden="true" />
-                  </a>
+                  {(() => {
+                    const safeUrl = getSafeDocumentUrl(item.licenceDocUrl);
+                    if (!safeUrl) {
+                      return (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 text-xs font-semibold">
+                          <FileText className="w-4 h-4 text-amber-600" aria-hidden="true" />
+                          <span>Invalid Document URL</span>
+                        </span>
+                      );
+                    }
+                    return (
+                      <a
+                        href={safeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-semibold min-h-[44px]"
+                      >
+                        <FileText className="w-4 h-4 text-emerald-600" aria-hidden="true" />
+                        <span>{t('admin.viewDocument')}</span>
+                        <ExternalLink className="w-3 h-3 text-slate-400" aria-hidden="true" />
+                      </a>
+                    );
+                  })()}
                 </div>
               </div>
 

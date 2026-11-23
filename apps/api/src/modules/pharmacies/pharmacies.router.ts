@@ -8,6 +8,7 @@ import {
 import {
   authenticateJwt,
   canEditInventory,
+  canViewInventory,
   optionalAuthenticateJwt,
   requireRoles,
 } from '../../middleware/auth.js';
@@ -34,6 +35,7 @@ pharmaciesRouter.get(
 pharmaciesRouter.get(
   '/:pharmacyId/inventory',
   authenticateJwt,
+  canViewInventory,
   pharmaciesController.getInventory.bind(pharmaciesController)
 );
 

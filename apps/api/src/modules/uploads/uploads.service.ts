@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { prisma } from '@medifind/db';
+import { JwtTokenPayload, UserRole } from '@medifind/shared';
 import { AppError } from '../../middleware/errorHandler.js';
 
 export class UploadsService {
@@ -51,7 +52,7 @@ export class UploadsService {
     };
   }
 
-  async getUploadStatus(uploadId: string) {
+  async getUploadStatus(uploadId: string, user: JwtTokenPayload) {
     const upload = await prisma.inventoryUpload.findUnique({
       where: { id: uploadId },
       include: {
@@ -63,6 +64,20 @@ export class UploadsService {
 
     if (!upload) {
       throw new AppError('Upload not found', 404);
+    }
+
+    // Access control: User must be ADMIN, the uploader, or an active member of the pharmacy
+    if (user.role !== UserRole.ADMIN && upload.uploadedBy !== user.userId) {
+      const membership = await prisma.pharmacyMember.findFirst({
+        where: {
+          pharmacyId: upload.pharmacyId,
+          userId: user.userId,
+        },
+      });
+
+      if (!membership) {
+        throw new AppError('Forbidden: you do not have permission to view this upload', 403);
+      }
     }
 
     return upload;

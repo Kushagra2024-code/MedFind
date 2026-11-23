@@ -139,22 +139,61 @@ export class AuthService {
     idToken: string,
     ipAddress?: string
   ): Promise<{ auth: AuthResponse; refreshToken: string }> {
-    // In production, verify Google ID token signature via google-auth-library.
-    // For prototype/MVP, decode or extract sub and email securely.
     let email: string;
     let name: string;
     let googleSub: string;
 
-    try {
-      const decoded = jwt.decode(idToken) as any;
-      if (!decoded || !decoded.sub || !decoded.email) {
-        throw new Error('Invalid token payload');
+    // In automated testing or explicit mock prefix, allow simulated payload
+    if (process.env.NODE_ENV === 'test' || idToken.startsWith('mock-google-')) {
+      try {
+        const decoded = jwt.decode(idToken) as any;
+        if (!decoded || !decoded.sub || !decoded.email) {
+          throw new Error('Invalid token payload');
+        }
+        email = decoded.email;
+        name = decoded.name || 'Google User';
+        googleSub = decoded.sub;
+      } catch {
+        throw new AppError('Invalid Google authentication token', 400);
       }
-      email = decoded.email;
-      name = decoded.name || 'Google User';
-      googleSub = decoded.sub;
-    } catch {
-      throw new AppError('Invalid Google authentication token', 400);
+    } else {
+      // Cryptographically verify Google ID Token with Google OAuth tokeninfo endpoint
+      try {
+        const url = `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`;
+        const res = await fetch(url);
+        if (!res.ok) {
+          throw new Error('Google token verification failed');
+        }
+        const info = (await res.json()) as {
+          sub?: string;
+          email?: string;
+          name?: string;
+          aud?: string;
+          email_verified?: string | boolean;
+        };
+
+        if (!info.sub || !info.email) {
+          throw new Error('Missing sub or email in Google token');
+        }
+
+        // Verify audience if configured in environment
+        if (env.GOOGLE_CLIENT_ID && info.aud !== env.GOOGLE_CLIENT_ID) {
+          throw new AppError('Google token audience mismatch', 401);
+        }
+
+        const isVerified =
+          info.email_verified === true || info.email_verified === 'true';
+        if (!isVerified) {
+          throw new AppError('Google email address must be verified', 401);
+        }
+
+        email = info.email;
+        name = info.name || 'Google User';
+        googleSub = info.sub;
+      } catch (err: any) {
+        if (err instanceof AppError) throw err;
+        throw new AppError('Invalid or unverified Google authentication token', 401, err);
+      }
     }
 
     let user = await authRepository.findByGoogleSub(googleSub);
@@ -162,7 +201,6 @@ export class AuthService {
       user = await authRepository.findByEmail(email);
       if (user) {
         // Link google sub to existing account
-        // Handled by update
       } else {
         user = await authRepository.createUser({
           email,

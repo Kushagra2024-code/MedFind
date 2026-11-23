@@ -72,42 +72,93 @@ export async function canEditInventory(
   _res: Response,
   next: NextFunction
 ): Promise<void> {
-  if (!req.user) {
-    throw new AppError('Authentication required', 401);
-  }
+  try {
+    if (!req.user) {
+      throw new AppError('Authentication required', 401);
+    }
 
-  if (req.user.role === UserRole.ADMIN) {
-    return next();
-  }
+    if (req.user.role === UserRole.ADMIN) {
+      return next();
+    }
 
-  const pharmacyId = req.params.pharmacyId || req.body.pharmacyId;
-  if (!pharmacyId) {
-    throw new AppError('pharmacyId is required for this action', 400);
-  }
+    const pharmacyId = req.params.pharmacyId || req.body.pharmacyId;
+    if (!pharmacyId) {
+      throw new AppError('pharmacyId is required for this action', 400);
+    }
 
-  const pharmacy = await prisma.pharmacy.findUnique({
-    where: { id: pharmacyId },
-    include: {
-      members: {
-        where: { userId: req.user.userId },
+    const pharmacy = await prisma.pharmacy.findUnique({
+      where: { id: pharmacyId },
+      include: {
+        members: {
+          where: { userId: req.user.userId },
+        },
       },
-    },
-  });
+    });
 
-  if (!pharmacy) {
-    throw new AppError('Pharmacy not found', 404);
+    if (!pharmacy) {
+      throw new AppError('Pharmacy not found', 404);
+    }
+
+    if (pharmacy.verifyStatus !== VerifyStatus.VERIFIED) {
+      throw new AppError(
+        'Pharmacy must be verified by admin before updating inventory',
+        403
+      );
+    }
+
+    if (pharmacy.members.length === 0) {
+      throw new AppError('You are not a registered member of this pharmacy', 403);
+    }
+
+    next();
+  } catch (err) {
+    next(err);
   }
+}
 
-  if (pharmacy.verifyStatus !== VerifyStatus.VERIFIED) {
-    throw new AppError(
-      'Pharmacy must be verified by admin before updating inventory',
-      403
-    );
+/**
+ * Resource-level check for viewing inventory:
+ * User must be ADMIN or an active member of the pharmacy.
+ * Prevents IDOR where unauthorized users dump private inventory data.
+ */
+export async function canViewInventory(
+  req: Request,
+  _res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    if (!req.user) {
+      throw new AppError('Authentication required', 401);
+    }
+
+    if (req.user.role === UserRole.ADMIN) {
+      return next();
+    }
+
+    const pharmacyId = req.params.pharmacyId || req.body.pharmacyId;
+    if (!pharmacyId) {
+      throw new AppError('pharmacyId is required for this action', 400);
+    }
+
+    const pharmacy = await prisma.pharmacy.findUnique({
+      where: { id: pharmacyId },
+      include: {
+        members: {
+          where: { userId: req.user.userId },
+        },
+      },
+    });
+
+    if (!pharmacy) {
+      throw new AppError('Pharmacy not found', 404);
+    }
+
+    if (pharmacy.members.length === 0) {
+      throw new AppError('Forbidden: you are not a registered member of this pharmacy', 403);
+    }
+
+    next();
+  } catch (err) {
+    next(err);
   }
-
-  if (pharmacy.members.length === 0) {
-    throw new AppError('You are not a registered member of this pharmacy', 403);
-  }
-
-  next();
 }

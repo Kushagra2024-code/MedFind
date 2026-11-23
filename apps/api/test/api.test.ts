@@ -86,4 +86,54 @@ describe('MediFind Express REST API Endpoints', () => {
     expect(codes).toContain('PMBJP');
     expect(codes).toContain('PMJAY');
   });
+
+  describe('Security Vulnerability & Access Control Guards', () => {
+    it('GET /api/pharmacies/:id/inventory blocks unauthenticated requests (401)', async () => {
+      const res = await request(app).get(
+        '/api/pharmacies/00000000-0000-0000-0000-000000000001/inventory'
+      );
+      expect(res.status).toBe(401);
+      expect(res.body.error).toContain('Authentication required');
+    });
+
+    it('GET /api/pharmacies/:id/inventory blocks non-member citizen from private inventory (403/404)', async () => {
+      const citizenToken = (await import('jsonwebtoken')).default.sign(
+        {
+          userId: '11111111-1111-1111-1111-111111111111',
+          email: 'testcitizen@example.com',
+          role: 'CITIZEN',
+          language: 'en',
+        },
+        (await import('@medifind/config')).env.JWT_ACCESS_SECRET,
+        { expiresIn: '15m' }
+      );
+
+      const res = await request(app)
+        .get('/api/pharmacies/00000000-0000-0000-0000-000000000001/inventory')
+        .set('Authorization', `Bearer ${citizenToken}`);
+
+      // Must be 403 (not a member) or 404 (pharmacy not found) - never 200 leak
+      expect([403, 404]).toContain(res.status);
+    });
+
+    it('GET /api/uploads/:uploadId/status blocks unauthenticated requests (401)', async () => {
+      const res = await request(app).get(
+        '/api/uploads/00000000-0000-0000-0000-000000000001/status'
+      );
+      expect(res.status).toBe(401);
+    });
+
+    it('POST /api/auth/refresh rejects requests with missing refresh tokens (400)', async () => {
+      const res = await request(app).post('/api/auth/refresh').send({});
+      expect(res.status).toBe(400);
+    });
+
+    it('GET /api/health does not leak internal connection string secrets', async () => {
+      const res = await request(app).get('/api/health');
+      expect(res.status).toBe(200);
+      const json = JSON.stringify(res.body);
+      expect(json).not.toContain('password');
+      expect(json).not.toContain('postgresql://');
+    });
+  });
 });
