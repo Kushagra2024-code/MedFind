@@ -1,0 +1,8 @@
+node_modules/
+dist/
+coverage/
+.turbo/
+*.tsbuildinfo
+prisma/generated/
+apps/web/dist/
+apps/web/.vite/

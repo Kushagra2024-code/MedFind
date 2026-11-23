@@ -1,0 +1,169 @@
+export type UserRole =
+  | 'CITIZEN'
+  | 'PHARMACY_OWNER'
+  | 'PHARMACY_STAFF'
+  | 'CLINICAL_REVIEWER'
+  | 'ADMIN';
+
+export interface User {
+  id: string;
+  email: string;
+  fullName: string;
+  role: UserRole;
+  pharmacyId?: string;
+  registrationNumber?: string; // For pharmacists/reviewers
+}
+
+export interface AuthResponse {
+  accessToken: string;
+  user: User;
+}
+
+export type EquivalenceTier = 'A' | 'B' | 'C';
+
+export type EquivalenceReason =
+  | 'MISSING_DATA'
+  | 'INGREDIENT_SET_DIFFERS'
+  | 'SALT_DIFFERS'
+  | 'SALT_UNKNOWN'
+  | 'STRENGTH_DIFFERS'
+  | 'RATIO_DIFFERS'
+  | 'FORM_CLASS_DIFFERS'
+  | 'ROUTE_DIFFERS'
+  | 'RELEASE_PROFILE_DIFFERS'
+  | 'NTI_REQUIRES_REVIEW'
+  | 'NEVER_INTERCHANGE'
+  | 'CLASS_NOT_APPROVED'
+  | 'SALT_RULE_APPLIES'
+  | 'EXACT_MATCH_APPROVED';
+
+export type FreshnessStatus = 'FRESH' | 'AGING' | 'STALE';
+
+export type PriceSource = 'OFFICIAL' | 'STORE_REPORTED' | 'USER_CONFIRMED';
+
+export interface MedicineIngredient {
+  ingredientId: number;
+  name: string;
+  strength: string;
+  unit: string;
+  saltName?: string;
+}
+
+export interface Medicine {
+  id: string;
+  name: string;
+  brandName?: string;
+  genericName: string;
+  manufacturer: string;
+  dosageForm: string;
+  strength: string;
+  route: string;
+  releaseProfile: string;
+  isGeneric: boolean;
+  isPmbjp: boolean;
+  mrpPaise: number;
+  compositionSummary: string;
+  ingredients: MedicineIngredient[];
+  classId?: string;
+  hasSubstitutes?: boolean;
+}
+
+export interface MedicineAlternative {
+  medicine: Medicine;
+  tier: 'A' | 'B'; // NOTE: Tier C is strictly forbidden to be presented to citizens
+  reasons: string[];
+  pricePaise: number;
+  savingsPercentage: number;
+  isPmbjp: boolean;
+  validatorName?: string;
+}
+
+export interface Pharmacy {
+  id: string;
+  name: string;
+  address: string;
+  pincode: string;
+  lat: number;
+  lng: number;
+  distanceKm: number;
+  phone: string;
+  isPmbjp: boolean;
+  isVerified: boolean;
+  lastConfirmedAt: string;
+  freshness: FreshnessStatus;
+  inStock: boolean;
+  availableStock?: number;
+  pricePaise?: number;
+}
+
+export interface InventoryItem {
+  id: string;
+  medicineId: string;
+  medicineName: string;
+  brandName?: string;
+  dosageForm: string;
+  strength: string;
+  inStock: boolean;
+  quantity: number;
+  pricePaise: number;
+  mrpPaise: number;
+  lastConfirmedAt: string;
+  freshness: FreshnessStatus;
+}
+
+export interface UploadRowResult {
+  rowNumber: number;
+  rawText: string;
+  parsedName: string;
+  parsedStrength?: string;
+  parsedPrice?: number;
+  status: 'MATCHED' | 'AMBIGUOUS' | 'REJECTED';
+  matchedMedicine?: Medicine;
+  candidates?: Medicine[];
+  rejectionReason?: string;
+}
+
+export interface InventoryUploadSummary {
+  uploadId: string;
+  totalRows: number;
+  matchedCount: number;
+  ambiguousCount: number;
+  rejectedCount: number;
+  rows: UploadRowResult[];
+}
+
+export interface ReviewTaskParameterComparison {
+  parameterName: string;
+  refValue: string;
+  candValue: string;
+  isMatch: boolean;
+  note?: string;
+}
+
+export interface ReviewTask {
+  id: string;
+  taskType: 'TIER_B_CLASS' | 'SALT_INTERCHANGE' | 'NTI_REVIEW';
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  referenceMedicine: Medicine;
+  candidateMedicine: Medicine;
+  parameters: ReviewTaskParameterComparison[];
+  reasons: string[];
+  createdAt: string;
+}
+
+export interface PharmacyVerificationItem {
+  id: string;
+  pharmacyName: string;
+  ownerName: string;
+  email: string;
+  phone: string;
+  address: string;
+  pincode: string;
+  lat: number;
+  lng: number;
+  licenceNumber: string;
+  licenceDocUrl: string;
+  submittedAt: string;
+  status: 'PENDING' | 'VERIFIED' | 'REJECTED';
+  rejectionReason?: string;
+}

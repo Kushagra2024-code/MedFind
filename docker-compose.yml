@@ -1,0 +1,109 @@
+services:
+  # ============================================================================
+  # 1. PostgreSQL Database with PostGIS & Text Search Extensions
+  # ============================================================================
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: medifind-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-medifind}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-medifind_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-medifind}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/init-db.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-medifind} -d ${POSTGRES_DB:-medifind}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - medifind
+
+  # ============================================================================
+  # 2. Redis In-Memory Cache & Rate Limiting
+  # ============================================================================
+  redis:
+    image: redis:7-alpine
+    container_name: medifind-redis
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    networks:
+      - medifind
+
+  # ============================================================================
+  # 3. MediFind Core Backend REST API
+  # ============================================================================
+  api:
+    build:
+      context: .
+      dockerfile: ./apps/api/Dockerfile
+    container_name: medifind-api
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3001}:3001"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - NODE_ENV=${NODE_ENV:-development}
+      - PORT=3001
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-medifind}:${POSTGRES_PASSWORD:-medifind_dev}@postgres:5432/${POSTGRES_DB:-medifind}?schema=public
+      - REDIS_URL=redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - medifind
+
+  # ============================================================================
+  # 4. MediFind Background Worker (pg-boss / Queued Tasks)
+  # ============================================================================
+  worker:
+    build:
+      context: .
+      dockerfile: ./apps/worker/Dockerfile
+    container_name: medifind-worker
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - NODE_ENV=${NODE_ENV:-development}
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-medifind}:${POSTGRES_PASSWORD:-medifind_dev}@postgres:5432/${POSTGRES_DB:-medifind}?schema=public
+      - REDIS_URL=redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - medifind
+
+# ==============================================================================
+# Networks & Persistent Volumes
+# ==============================================================================
+networks:
+  medifind:
+    driver: bridge
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local

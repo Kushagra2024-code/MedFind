@@ -1,0 +1,589 @@
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [postgis, pg_trgm, unaccent, pgcrypto, citext]
+}
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+enum UserRole {
+  CITIZEN
+  PHARMACY_OWNER
+  PHARMACY_STAFF
+  CLINICAL_REVIEWER
+  ADMIN
+
+  @@map("user_role")
+}
+
+enum PharmacyKind {
+  PARTNER
+  DIRECTORY
+  JAN_AUSHADHI_KENDRA
+
+  @@map("pharmacy_kind")
+}
+
+enum VerifyStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  SUSPENDED
+
+  @@map("verify_status")
+}
+
+enum StockStatus {
+  IN_STOCK
+  LOW
+  OUT
+  UNKNOWN
+
+  @@map("stock_status")
+}
+
+enum ReleaseProfile {
+  IR
+  SR
+  ER
+  XR
+  CR
+  MR
+  DR
+  EC
+  ODT
+  UNSPECIFIED
+
+  @@map("release_profile")
+}
+
+enum RouteAdmin {
+  ORAL
+  TOPICAL
+  INJECTABLE_IV
+  INJECTABLE_IM
+  INJECTABLE_SC
+  OPHTHALMIC
+  OTIC
+  NASAL
+  INHALATION
+  RECTAL
+  VAGINAL
+  SUBLINGUAL
+  OTHER
+
+  @@map("route_admin")
+}
+
+enum EquivTier {
+  A
+  B
+  C
+
+  @@map("equiv_tier")
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  NEEDS_INFO
+
+  @@map("review_status")
+}
+
+enum PriceSource {
+  MRP_PUBLISHED
+  NPPA_CEILING
+  PMBJP_CATALOGUE
+
+  @@map("price_source")
+}
+
+enum LocationSource {
+  MANUAL_PIN
+  OSM
+  PMBJP_GEOCODED
+  PINCODE_CENTROID
+
+  @@map("location_source")
+}
+
+enum UpdateSource {
+  MANUAL
+  CSV
+  API
+
+  @@map("update_source")
+}
+
+enum TrustLevel {
+  OFFICIAL
+  PARTNER
+  CROWD
+  DERIVED
+
+  @@map("trust_level")
+}
+
+enum InputMode {
+  TEXT
+  VOICE
+  OCR
+  BARCODE
+
+  @@map("input_mode")
+}
+
+model Manufacturer {
+  id        Int        @id @default(autoincrement())
+  name      String     @unique
+  nameNorm  String?    @map("name_norm")
+  country   String?    @default("IN")
+  verified  Boolean    @default(false)
+  medicines Medicine[]
+
+  @@map("manufacturers")
+}
+
+model Ingredient {
+  id                   Int                   @id @default(autoincrement())
+  innName              String                @unique @map("inn_name")
+  innNorm              String?               @map("inn_norm")
+  atcCode              String?               @map("atc_code")
+  compositions         MedicineComposition[]
+  policies             IngredientPolicy[]
+  saltRulesFrom        SaltInterchangeRule[] @relation("SaltFromIngredient")
+
+  @@map("ingredients")
+}
+
+model SaltForm {
+  id           Int                   @id @default(autoincrement())
+  name         String                @unique
+  compositions MedicineComposition[]
+  rulesFrom    SaltInterchangeRule[] @relation("SaltFrom")
+  rulesTo      SaltInterchangeRule[] @relation("SaltTo")
+
+  @@map("salt_forms")
+}
+
+model DosageForm {
+  id            Int        @id @default(autoincrement())
+  name          String     @unique
+  formClass     String     @map("form_class")
+  strengthBasis String     @map("strength_basis")
+  medicines     Medicine[]
+
+  @@map("dosage_forms")
+}
+
+model Medicine {
+  id              String                @id @default(uuid()) @db.Uuid
+  brandName       String                @map("brand_name")
+  isGeneric       Boolean               @default(false) @map("is_generic")
+  manufacturerId  Int?                  @map("manufacturer_id")
+  manufacturer    Manufacturer?         @relation(fields: [manufacturerId], references: [id])
+  dosageFormId    Int                   @map("dosage_form_id")
+  dosageForm      DosageForm            @relation(fields: [dosageFormId], references: [id])
+  releaseProfile  ReleaseProfile        @default(UNSPECIFIED) @map("release_profile")
+  route           RouteAdmin
+  packSize        Int?                  @map("pack_size")
+  packUnit        String?               @map("pack_unit")
+  mrpPaise        Int?                  @map("mrp_paise")
+  pmbjpDrugCode   String?               @unique @map("pmbjp_drug_code")
+  equivalenceKey  String?               @map("equivalence_key")
+  classId         String?               @map("class_id") @db.Uuid
+  equivalenceClass EquivalenceClass?    @relation(fields: [classId], references: [id])
+  dataStatus      String                @default("DRAFT") @map("data_status")
+  sourceId        Int?                  @map("source_id")
+  searchText      String?               @map("search_text")
+  deletedAt       DateTime?             @map("deleted_at")
+  createdAt       DateTime              @default(now()) @map("created_at")
+  updatedAt       DateTime              @default(now()) @updatedAt @map("updated_at")
+
+  compositions    MedicineComposition[]
+  aliases         MedicineAlias[]
+  inventoryItems  InventoryItem[]
+  officialPrices  OfficialPrice[]
+  sourceMappings  AlternativeMapping[]  @relation("SourceMedicine")
+  targetMappings  AlternativeMapping[]  @relation("TargetMedicine")
+  skuMaps         PharmacySkuMap[]
+  uploadRows      InventoryUploadRow[]
+
+  @@index([equivalenceKey])
+  @@index([classId])
+  @@map("medicines")
+}
+
+model MedicineComposition {
+  id            BigInt      @id @default(autoincrement())
+  medicineId    String      @map("medicine_id") @db.Uuid
+  medicine      Medicine    @relation(fields: [medicineId], references: [id], onDelete: Cascade)
+  ingredientId  Int         @map("ingredient_id")
+  ingredient    Ingredient  @relation(fields: [ingredientId], references: [id])
+  saltFormId    Int?        @map("salt_form_id")
+  saltForm      SaltForm?   @relation(fields: [saltFormId], references: [id])
+  saltUnknown   Boolean     @default(false) @map("salt_unknown")
+  strengthValue Decimal     @map("strength_value") @db.Decimal(12, 4)
+  strengthUnit  String      @map("strength_unit")
+  perBasis      String      @default("PER_UNIT") @map("per_basis")
+  expressedAs   String      @default("SALT") @map("expressed_as")
+
+  @@unique([medicineId, ingredientId])
+  @@index([ingredientId])
+  @@map("medicine_compositions")
+}
+
+model MedicineAlias {
+  id         BigInt   @id @default(autoincrement())
+  medicineId String   @map("medicine_id") @db.Uuid
+  medicine   Medicine @relation(fields: [medicineId], references: [id], onDelete: Cascade)
+  alias      String
+  lang       String   @default("en")
+
+  @@map("medicine_aliases")
+}
+
+model EquivalenceClass {
+  id             String        @id @default(uuid()) @db.Uuid
+  equivalenceKey String        @unique @map("equivalence_key")
+  status         ReviewStatus  @default(PENDING)
+  ruleVersion    Int           @map("rule_version")
+  approvedBy     String?       @map("approved_by") @db.Uuid
+  approver       User?         @relation(fields: [approvedBy], references: [id])
+  approvedAt     DateTime?     @map("approved_at")
+  notes          String?
+  createdAt      DateTime      @default(now()) @map("created_at")
+
+  medicines      Medicine[]
+
+  @@map("equivalence_classes")
+}
+
+model IngredientPolicy {
+  id                       Int        @id @default(autoincrement())
+  ingredientId             Int        @map("ingredient_id")
+  ingredient               Ingredient @relation(fields: [ingredientId], references: [id])
+  nti                      Boolean    @default(false)
+  neverInterchange         Boolean    @default(false) @map("never_interchange")
+  requireSameManufacturer  Boolean    @default(false) @map("require_same_manufacturer")
+  note                     String?
+  approvedBy               String     @map("approved_by") @db.Uuid
+  approver                 User       @relation(fields: [approvedBy], references: [id])
+  approvedAt               DateTime   @default(now()) @map("approved_at")
+  ruleVersion              Int        @map("rule_version")
+
+  @@unique([ingredientId, ruleVersion])
+  @@map("ingredient_policies")
+}
+
+model SaltInterchangeRule {
+  id           Int        @id @default(autoincrement())
+  ingredientId Int        @map("ingredient_id")
+  ingredient   Ingredient @relation("SaltFromIngredient", fields: [ingredientId], references: [id])
+  saltFromId   Int        @map("salt_from_id")
+  saltFrom     SaltForm   @relation("SaltFrom", fields: [saltFromId], references: [id])
+  saltToId     Int        @map("salt_to_id")
+  saltTo       SaltForm   @relation("SaltTo", fields: [saltToId], references: [id])
+  maxTier      EquivTier  @default(B) @map("max_tier")
+  approvedBy   String     @map("approved_by") @db.Uuid
+  approver     User       @relation(fields: [approvedBy], references: [id])
+  approvedAt   DateTime   @default(now()) @map("approved_at")
+
+  @@unique([ingredientId, saltFromId, saltToId])
+  @@map("salt_interchange_rules")
+}
+
+model AlternativeMapping {
+  id           String        @id @default(uuid()) @db.Uuid
+  sourceId     String        @map("source_id") @db.Uuid
+  source       Medicine      @relation("SourceMedicine", fields: [sourceId], references: [id])
+  targetId     String        @map("target_id") @db.Uuid
+  target       Medicine      @relation("TargetMedicine", fields: [targetId], references: [id])
+  tier         EquivTier
+  reasonCodes  String[]      @map("reason_codes")
+  ruleVersion  Int           @map("rule_version")
+  status       ReviewStatus  @default(PENDING)
+  approvedBy   String?       @map("approved_by") @db.Uuid
+  approver     User?         @relation(fields: [approvedBy], references: [id])
+  approvedAt   DateTime?     @map("approved_at")
+
+  @@unique([sourceId, targetId])
+  @@index([sourceId, tier])
+  @@map("alternative_mappings")
+}
+
+model EquivalenceDecision {
+  id            BigInt    @id @default(autoincrement())
+  referenceId   String    @map("reference_id") @db.Uuid
+  candidateId   String    @map("candidate_id") @db.Uuid
+  tier          EquivTier
+  reasonCodes   String[]  @map("reason_codes")
+  ruleVersion   Int       @map("rule_version")
+  inputHash     String    @map("input_hash")
+  engineVersion String    @map("engine_version")
+  decidedAt     DateTime  @default(now()) @map("decided_at")
+
+  @@map("equivalence_decisions")
+}
+
+model ReviewTask {
+  id           String       @id @default(uuid()) @db.Uuid
+  kind         String
+  refId        String       @map("ref_id")
+  status       ReviewStatus @default(PENDING)
+  assignedTo   String?      @map("assigned_to") @db.Uuid
+  assignee     User?        @relation(fields: [assignedTo], references: [id])
+  decisionNote String?      @map("decision_note")
+  createdAt    DateTime     @default(now()) @map("created_at")
+  decidedAt    DateTime?    @map("decided_at")
+
+  @@map("review_tasks")
+}
+
+model User {
+  id           String         @id @default(uuid()) @db.Uuid
+  email        String?        @unique
+  passwordHash String?        @map("password_hash")
+  googleSub    String?        @unique @map("google_sub")
+  fullName     String?        @map("full_name")
+  role         UserRole       @default(CITIZEN)
+  language     String         @default("en")
+  isActive     Boolean        @default(true) @map("is_active")
+  createdAt    DateTime       @default(now()) @map("created_at")
+  lastLoginAt  DateTime?      @map("last_login_at")
+
+  refreshTokens       RefreshToken[]
+  pharmacyMemberships PharmacyMember[]
+  approvedClasses     EquivalenceClass[]
+  approvedPolicies    IngredientPolicy[]
+  approvedSaltRules   SaltInterchangeRule[]
+  approvedMappings    AlternativeMapping[]
+  assignedTasks       ReviewTask[]
+  verifiedPharmacies  Pharmacy[]          @relation("VerifiedPharmacies")
+  inventoryUploads    InventoryUpload[]
+  importBatches       ImportBatch[]
+  updatedInventory    InventoryItem[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  familyId   String    @map("family_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  usedAt     DateTime? @map("used_at")
+  revokedAt  DateTime? @map("revoked_at")
+  expiresAt  DateTime  @map("expires_at")
+  userAgent  String?   @map("user_agent")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  @@index([userId, familyId])
+  @@map("refresh_tokens")
+}
+
+model Pharmacy {
+  id             String                                 @id @default(uuid()) @db.Uuid
+  kind           PharmacyKind                           @default(PARTNER)
+  name           String
+  addressLine    String?                                @map("address_line")
+  pincode        String?
+  district       String?
+  state          String?
+  phone          String?
+  location       Unsupported("geography(Point,4326)")?
+  locationSource LocationSource                         @default(MANUAL_PIN) @map("location_source")
+  openingHours   Json?                                  @map("opening_hours")
+  timezone       String                                 @default("Asia/Kolkata")
+  drugLicenceNo  String?                                @map("drug_licence_no")
+  verifyStatus   VerifyStatus                           @default(PENDING) @map("verify_status")
+  verifiedAt     DateTime?                              @map("verified_at")
+  verifiedBy     String?                                @map("verified_by") @db.Uuid
+  verifier       User?                                  @relation("VerifiedPharmacies", fields: [verifiedBy], references: [id])
+  externalRef    String?                                @map("external_ref")
+  sourceId       Int?                                   @map("source_id")
+  deletedAt      DateTime?                              @map("deleted_at")
+  createdAt      DateTime                               @default(now()) @map("created_at")
+
+  members        PharmacyMember[]
+  documents      PharmacyDocument[]
+  inventoryItems InventoryItem[]
+  uploads        InventoryUpload[]
+  skuMaps        PharmacySkuMap[]
+
+  @@index([kind, verifyStatus])
+  @@map("pharmacies")
+}
+
+model PharmacyMember {
+  pharmacyId String   @map("pharmacy_id") @db.Uuid
+  pharmacy   Pharmacy @relation(fields: [pharmacyId], references: [id], onDelete: Cascade)
+  userId     String   @map("user_id") @db.Uuid
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  memberRole String   @map("member_role") // OWNER, STAFF
+
+  @@id([pharmacyId, userId])
+  @@map("pharmacy_members")
+}
+
+model PharmacyDocument {
+  id          String   @id @default(uuid()) @db.Uuid
+  pharmacyId  String   @map("pharmacy_id") @db.Uuid
+  pharmacy    Pharmacy @relation(fields: [pharmacyId], references: [id], onDelete: Cascade)
+  docType     String   @map("doc_type") // DRUG_LICENCE, ID_PROOF, SHOP_PHOTO, GST
+  storageKey  String   @map("storage_key")
+  sha256      String
+  uploadedAt  DateTime @default(now()) @map("uploaded_at")
+
+  @@map("pharmacy_documents")
+}
+
+model InventoryItem {
+  id              String        @id @default(uuid()) @db.Uuid
+  pharmacyId      String        @map("pharmacy_id") @db.Uuid
+  pharmacy        Pharmacy      @relation(fields: [pharmacyId], references: [id], onDelete: Cascade)
+  medicineId      String        @map("medicine_id") @db.Uuid
+  medicine        Medicine      @relation(fields: [medicineId], references: [id])
+  status          StockStatus   @default(UNKNOWN)
+  quantity        Int?
+  pricePaise      Int?          @map("price_paise")
+  lastConfirmedAt DateTime      @default(now()) @map("last_confirmed_at")
+  updatedAt       DateTime      @default(now()) @updatedAt @map("updated_at")
+  updatedBy       String?       @map("updated_by") @db.Uuid
+  updater         User?         @relation(fields: [updatedBy], references: [id])
+  updateSource    UpdateSource  @default(MANUAL) @map("update_source")
+
+  @@unique([pharmacyId, medicineId])
+  @@index([medicineId, lastConfirmedAt(sort: Desc)])
+  @@map("inventory_items")
+}
+
+model InventoryUpload {
+  id            String               @id @default(uuid()) @db.Uuid
+  pharmacyId    String               @map("pharmacy_id") @db.Uuid
+  pharmacy      Pharmacy             @relation(fields: [pharmacyId], references: [id])
+  uploadedBy    String               @map("uploaded_by") @db.Uuid
+  uploader      User                 @relation(fields: [uploadedBy], references: [id])
+  fileSha256    String               @map("file_sha256")
+  storageKey    String               @map("storage_key")
+  status        String               @default("QUEUED")
+  totalRows     Int?                 @map("total_rows")
+  matchedRows   Int?                 @map("matched_rows")
+  ambiguousRows Int?                 @map("ambiguous_rows")
+  rejectedRows  Int?                 @map("rejected_rows")
+  createdAt     DateTime             @default(now()) @map("created_at")
+  committedAt   DateTime?            @map("committed_at")
+
+  rows          InventoryUploadRow[]
+
+  @@unique([pharmacyId, fileSha256])
+  @@map("inventory_uploads")
+}
+
+model InventoryUploadRow {
+  id          BigInt          @id @default(autoincrement())
+  uploadId    String          @map("upload_id") @db.Uuid
+  upload      InventoryUpload @relation(fields: [uploadId], references: [id], onDelete: Cascade)
+  rowNo       Int             @map("row_no")
+  raw         Json
+  medicineId  String?         @map("medicine_id") @db.Uuid
+  medicine    Medicine?       @relation(fields: [medicineId], references: [id])
+  matchMethod String?         @map("match_method") // SKU_MAP, EXACT, FUZZY, MANUAL
+  matchScore  Decimal?        @map("match_score") @db.Decimal(4, 3)
+  state       String          // MATCHED, AMBIGUOUS, REJECTED, COMMITTED
+  errorCodes  String[]        @map("error_codes")
+
+  @@map("inventory_upload_rows")
+}
+
+model PharmacySkuMap {
+  pharmacyId  String   @map("pharmacy_id") @db.Uuid
+  pharmacy    Pharmacy @relation(fields: [pharmacyId], references: [id], onDelete: Cascade)
+  externalSku String   @map("external_sku")
+  medicineId  String   @map("medicine_id") @db.Uuid
+  medicine    Medicine @relation(fields: [medicineId], references: [id])
+
+  @@id([pharmacyId, externalSku])
+  @@map("pharmacy_sku_map")
+}
+
+model DataSource {
+  id          Int          @id @default(autoincrement())
+  code        String       @unique
+  name        String
+  url         String?
+  licenceNote String?      @map("licence_note")
+  trustLevel  TrustLevel   @map("trust_level")
+
+  batches     ImportBatch[]
+
+  @@map("data_sources")
+}
+
+model ImportBatch {
+  id            String        @id @default(uuid()) @db.Uuid
+  sourceId      Int           @map("source_id")
+  dataSource    DataSource    @relation(fields: [sourceId], references: [id])
+  sourceVersion String?       @map("source_version")
+  fileSha256    String?       @map("file_sha256")
+  rowCount      Int?          @map("row_count")
+  importedBy    String?       @map("imported_by") @db.Uuid
+  importer      User?         @relation(fields: [importedBy], references: [id])
+  importedAt    DateTime      @default(now()) @map("imported_at")
+
+  officialPrices OfficialPrice[]
+
+  @@map("import_batches")
+}
+
+model OfficialPrice {
+  id            BigInt      @id @default(autoincrement())
+  medicineId    String      @map("medicine_id") @db.Uuid
+  medicine      Medicine    @relation(fields: [medicineId], references: [id])
+  priceKind     PriceSource @map("price_kind")
+  pricePaise    Int         @map("price_paise")
+  perPack       String?     @map("per_pack")
+  effectiveFrom DateTime?   @map("effective_from") @db.Date
+  batchId       String      @map("batch_id") @db.Uuid
+  batch         ImportBatch @relation(fields: [batchId], references: [id])
+  isCurrent     Boolean     @default(true) @map("is_current")
+
+  @@index([medicineId, priceKind])
+  @@map("official_prices")
+}
+
+model SearchLog {
+  id                 BigInt    @id @default(autoincrement())
+  qNorm              String    @map("q_norm")
+  inputMode          InputMode @map("input_mode")
+  resolvedMedicineId String?   @map("resolved_medicine_id") @db.Uuid
+  resultCount        Int       @map("result_count")
+  lang               String?
+  approxCell         String?   @map("approx_cell")
+  userId             String?   @map("user_id") @db.Uuid
+  createdAt          DateTime  @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("search_logs")
+}
+
+model AuditLog {
+  id         BigInt    @id @default(autoincrement())
+  actorId    String?   @map("actor_id") @db.Uuid
+  actorRole  UserRole? @map("actor_role")
+  action     String
+  entity     String
+  entityId   String    @map("entity_id")
+  before     Json?
+  after      Json?
+  ipHash     String?   @map("ip_hash")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  @@map("audit_logs")
+}

@@ -1,0 +1,37 @@
+{
+  "name": "@medifind/db",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./sql/*": {
+      "types": "./dist/sql/*.d.ts",
+      "import": "./dist/sql/*.js",
+      "default": "./dist/sql/*.js"
+    }
+  },
+  "scripts": {
+    "build": "prisma generate && tsc",
+    "typecheck": "tsc --noEmit",
+    "prisma:generate": "prisma generate",
+    "migrate:dev": "prisma migrate dev",
+    "seed": "tsx seed/ref.ts && tsx seed/demo.ts"
+  },
+  "dependencies": {
+    "@medifind/shared": "workspace:*",
+    "@prisma/client": "^5.19.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "prisma": "^5.19.1",
+    "tsx": "^4.19.0",
+    "typescript": "^5.5.4"
+  }
+}

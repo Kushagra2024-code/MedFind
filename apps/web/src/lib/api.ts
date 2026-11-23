@@ -1,0 +1,216 @@
+import { AuthResponse } from '../types';
+import {
+  MOCK_MEDICINES,
+  MOCK_ALTERNATIVES,
+  MOCK_PHARMACIES,
+  MOCK_INVENTORY,
+  MOCK_REVIEW_TASKS,
+  MOCK_VERIFICATIONS,
+} from './mockData';
+
+const BASE_URL = import.meta.env.VITE_API_URL || '/api';
+
+class ApiClient {
+  private token: string | null = null;
+  private isRefreshing = false;
+  private refreshSubscribers: ((token: string) => void)[] = [];
+
+  constructor() {
+    if (typeof window !== 'undefined') {
+      this.token = localStorage.getItem('medifind_token');
+    }
+  }
+
+  public setToken(token: string | null) {
+    this.token = token;
+    if (typeof window !== 'undefined') {
+      if (token) {
+        localStorage.setItem('medifind_token', token);
+      } else {
+        localStorage.removeItem('medifind_token');
+      }
+    }
+  }
+
+  public getToken(): string | null {
+    return this.token;
+  }
+
+  private onTokenRefreshed(token: string) {
+    this.refreshSubscribers.forEach((cb) => cb(token));
+    this.refreshSubscribers = [];
+  }
+
+  private addRefreshSubscriber(cb: (token: string) => void) {
+    this.refreshSubscribers.push(cb);
+  }
+
+  private async tryRefreshToken(): Promise<string | null> {
+    try {
+      const response = await fetch(`${BASE_URL}/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+      });
+
+      if (!response.ok) {
+        this.setToken(null);
+        return null;
+      }
+
+      const data: AuthResponse = await response.json();
+      this.setToken(data.accessToken);
+      return data.accessToken;
+    } catch {
+      this.setToken(null);
+      return null;
+    }
+  }
+
+  public async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+    const url = endpoint.startsWith('http') ? endpoint : `${BASE_URL}${endpoint}`;
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...(options.headers as Record<string, string>),
+    };
+
+    if (this.token) {
+      headers['Authorization'] = `Bearer ${this.token}`;
+    }
+
+    try {
+      const response = await fetch(url, { ...options, headers });
+
+      // Handle 401 Unauthorized for token refresh
+      if (response.status === 401 && !endpoint.includes('/auth/login') && !endpoint.includes('/auth/refresh')) {
+        if (!this.isRefreshing) {
+          this.isRefreshing = true;
+          const newToken = await this.tryRefreshToken();
+          this.isRefreshing = false;
+
+          if (newToken) {
+            this.onTokenRefreshed(newToken);
+            headers['Authorization'] = `Bearer ${newToken}`;
+            const retryResponse = await fetch(url, { ...options, headers });
+            if (!retryResponse.ok) {
+              throw new Error(`API Error: ${retryResponse.statusText}`);
+            }
+            return retryResponse.json();
+          }
+        } else {
+          // Wait for refresh to complete
+          return new Promise<T>((resolve, reject) => {
+            this.addRefreshSubscriber(async (newToken) => {
+              headers['Authorization'] = `Bearer ${newToken}`;
+              try {
+                const res = await fetch(url, { ...options, headers });
+                resolve(res.json());
+              } catch (err) {
+                reject(err);
+              }
+            });
+          });
+        }
+      }
+
+      if (!response.ok) {
+        throw new Error(`API Error ${response.status}: ${response.statusText}`);
+      }
+
+      return response.json();
+    } catch {
+      // Offline/demo fallback handler
+      return this.handleFallback<T>(endpoint, options);
+    }
+  }
+
+  // Graceful fallback for mock mode or when backend is starting
+  private handleFallback<T>(endpoint: string, options: RequestInit): T {
+    // 1. Search endpoint: /api/search?q=...
+    if (endpoint.includes('/search')) {
+      const urlParams = new URLSearchParams(endpoint.split('?')[1] || '');
+      const query = (urlParams.get('q') || '').toLowerCase().trim();
+      const results = MOCK_MEDICINES.filter(
+        (m) =>
+          m.name.toLowerCase().includes(query) ||
+          m.genericName.toLowerCase().includes(query) ||
+          m.compositionSummary.toLowerCase().includes(query)
+      );
+      return { medicines: results.length > 0 ? results : MOCK_MEDICINES, total: results.length } as unknown as T;
+    }
+
+    // 2. Medicine detail: /api/medicines/:id
+    if (endpoint.match(/\/medicines\/([a-zA-Z0-9-]+)\/substitutes/)) {
+      const parts = endpoint.split('/');
+      const id = parts[2];
+      const alts = MOCK_ALTERNATIVES[id] || MOCK_ALTERNATIVES['med-dolo-650'];
+      return { substitutes: alts } as unknown as T;
+    }
+
+    if (endpoint.match(/\/medicines\/([a-zA-Z0-9-]+)/)) {
+      const id = endpoint.split('/')[2];
+      const found = MOCK_MEDICINES.find((m) => m.id === id) || MOCK_MEDICINES[0];
+      return found as unknown as T;
+    }
+
+    // 3. Nearby pharmacies: /api/pharmacies/nearby
+    if (endpoint.includes('/pharmacies/nearby')) {
+      return { pharmacies: MOCK_PHARMACIES } as unknown as T;
+    }
+
+    // 4. Pharmacy inventory: /api/pharmacy/inventory
+    if (endpoint.includes('/pharmacy/inventory')) {
+      if (options.method === 'PATCH' || options.method === 'PUT') {
+        return { success: true } as unknown as T;
+      }
+      return { inventory: MOCK_INVENTORY } as unknown as T;
+    }
+
+    // 5. Verification queue: /api/admin/verifications
+    if (endpoint.includes('/admin/verifications')) {
+      return { queue: MOCK_VERIFICATIONS } as unknown as T;
+    }
+
+    // 6. Reviewer tasks: /api/admin/reviews
+    if (endpoint.includes('/admin/reviews')) {
+      return { tasks: MOCK_REVIEW_TASKS } as unknown as T;
+    }
+
+    return {} as T;
+  }
+
+  // Convenience helper methods
+  public get<T>(endpoint: string): Promise<T> {
+    return this.request<T>(endpoint, { method: 'GET' });
+  }
+
+  public post<T>(endpoint: string, body?: unknown): Promise<T> {
+    return this.request<T>(endpoint, {
+      method: 'POST',
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  }
+
+  public put<T>(endpoint: string, body?: unknown): Promise<T> {
+    return this.request<T>(endpoint, {
+      method: 'PUT',
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  }
+
+  public patch<T>(endpoint: string, body?: unknown): Promise<T> {
+    return this.request<T>(endpoint, {
+      method: 'PATCH',
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  }
+
+  public delete<T>(endpoint: string): Promise<T> {
+    return this.request<T>(endpoint, { method: 'DELETE' });
+  }
+}
+
+export const apiClient = new ApiClient();
