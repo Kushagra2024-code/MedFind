@@ -1,0 +1,25 @@
+{
+  "name": "medifind",
+  "version": "0.0.1",
+  "private": true,
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter './apps/*' dev",
+    "build": "pnpm --filter './packages/*' build && pnpm --filter './apps/*' build",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "db:migrate": "pnpm --filter @medifind/db migrate:dev",
+    "db:seed": "pnpm --filter @medifind/db seed"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.4",
+    "@types/node": "^20.14.0",
+    "eslint": "^9.9.1",
+    "prettier": "^3.3.3",
+    "vitest": "^2.0.5"
+  }
+}

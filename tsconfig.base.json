@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2022"],
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "outDir": "dist",
+    "baseUrl": ".",
+    "paths": {
+      "@medifind/shared": ["./packages/shared/src/index.ts"],
+      "@medifind/db": ["./packages/db/src/index.ts"],
+      "@medifind/equivalence-engine": ["./packages/equivalence-engine/src/index.ts"],
+      "@medifind/ai": ["./packages/ai/src/index.ts"],
+      "@medifind/config": ["./packages/config/src/index.ts"]
+    }
+  },
+  "exclude": ["node_modules", "**/dist/**"]
+}
