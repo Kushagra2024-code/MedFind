@@ -49,7 +49,7 @@ export const NearbyPage: React.FC = () => {
 
   const centerCoordinates: [number, number] = userLocation
     ? [userLocation.lat, userLocation.lng]
-    : [12.9716, 77.5946];
+    : [26.8467, 80.9462];
 
   return (
     <main id="main-content" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">

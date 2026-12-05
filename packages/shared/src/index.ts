@@ -435,7 +435,7 @@ export const RegisterPharmacySchema = z.object({
 export type RegisterPharmacyDto = z.infer<typeof RegisterPharmacySchema>;
 
 export const NearbyPharmaciesQuerySchema = z.object({
-  medicineId: z.string().uuid(),
+  medicineId: z.string().uuid().optional(),
   lat: z.coerce.number().min(-90).max(90),
   lng: z.coerce.number().min(-180).max(180),
   radius_m: z.coerce.number().min(500).max(50000).default(3000),

@@ -91,40 +91,63 @@ Do NOT wrap the JSON in Markdown code fences (no \`\`\`json). Return raw JSON on
   }
 
   private offlineFallbackText(prompt: string): string {
-    if (prompt.includes('explanation')) {
+    const lower = prompt.toLowerCase();
+    if (lower.includes('explanation')) {
       return 'This medicine contains the exact active ingredient, strength, and form. Always consult your doctor or pharmacist before switching.';
     }
-    return 'Information generated based on verified database records.';
+    if (lower.includes('jan aushadhi') || lower.includes('janaushadhi') || lower.includes('pmbjp')) {
+      return 'Pradhan Mantri Bhartiya Janaushadhi Pariyojana (PMBJP) Kendras supply quality generic medicines typically 50% to 90% cheaper than branded equivalents. You can search any medicine on MediFind to check its PMBJP rate and find verified nearby Kendras (official portal: janaushadhi.gov.in).';
+    }
+    if (lower.includes('pm-jay') || lower.includes('pmjay') || lower.includes('ayushman')) {
+      return 'Ayushman Bharat PM-JAY provides cashless secondary and tertiary hospitalisation cover up to ₹5 lakh per eligible family per year. Please check your eligibility checklist on the Schemes page or at pmjay.gov.in.';
+    }
+    if (lower.includes('tier') || lower.includes('equivalent') || lower.includes('substitute') || lower.includes('generic')) {
+      return 'MediFind classifies substitutes strictly: Tier A has the exact active ingredient, salt, strength, dosage form, and release profile with pharmacist review; Tier B is clinically similar (e.g., tablet vs capsule) requiring pharmacist confirmation; Tier C (different drug/strength/NTI mismatch) is never recommended.';
+    }
+    return 'MediFind helps you discover verified bioequivalent generic medicines, compare official PMBJP/NPPA prices in ₹, and check nearby pharmacy stock. Please consult a doctor or licensed pharmacist for medical or dosing advice.';
   }
 
   private offlineFallbackStructured<T>(prompt: string): T {
     const lower = prompt.toLowerCase();
     if (lower.includes('intent')) {
+      if (
+        lower.includes('scheme') ||
+        lower.includes('pmjay') ||
+        lower.includes('pm-jay') ||
+        lower.includes('yojana') ||
+        lower.includes('ayushman') ||
+        lower.includes('jan aushadhi') ||
+        lower.includes('janaushadhi') ||
+        lower.includes('pmbjp')
+      ) {
+        return {
+          intent: 'SCHEME_INFO',
+          entities: { schemeName: lower.includes('pmjay') || lower.includes('ayushman') ? 'PM-JAY' : 'PMBJP' },
+          confidence: 0.9,
+          language: 'en',
+        } as unknown as T;
+      }
       if (lower.includes('price') || lower.includes('cost') || lower.includes('kitna')) {
         return {
           intent: 'PRICE',
-          medicineName: this.extractFirstWord(lower),
+          entities: { medicineName: this.extractFirstWord(lower) },
           confidence: 0.9,
+          language: 'en',
         } as unknown as T;
       }
       if (lower.includes('near') || lower.includes('kahan') || lower.includes('pharmacy') || lower.includes('kendra')) {
         return {
           intent: 'NEARBY',
-          medicineName: this.extractFirstWord(lower),
+          entities: { medicineName: this.extractFirstWord(lower) },
           confidence: 0.9,
-        } as unknown as T;
-      }
-      if (lower.includes('scheme') || lower.includes('pmjay') || lower.includes('yojana') || lower.includes('ayushman')) {
-        return {
-          intent: 'SCHEME_INFO',
-          schemeName: 'PM-JAY',
-          confidence: 0.9,
+          language: 'en',
         } as unknown as T;
       }
       return {
         intent: 'MEDICINE_LOOKUP',
-        medicineName: this.extractFirstWord(lower),
+        entities: { medicineName: this.extractFirstWord(lower) },
         confidence: 0.85,
+        language: 'en',
       } as unknown as T;
     }
 

@@ -78,6 +78,10 @@ export class MedicinesService {
   }
 
   async getDetail(id: string): Promise<MedicineDetail> {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+      throw new AppError('Medicine not found', 404);
+    }
+
     const med = await medicinesRepository.findById(id);
     if (!med) {
       throw new AppError('Medicine not found', 404);

@@ -1,3 +1,4 @@
+import { env } from '@medifind/config';
 import { paiseToRupees } from '@medifind/shared';
 import { getLlmProvider } from './client.js';
 
@@ -106,6 +107,10 @@ export async function generatePlainLanguageExplanation(
   input: ExplanationInput
 ): Promise<string> {
   const defaultText = deterministicExplanation(input);
+
+  if (!env.GEMINI_API_KEY || env.GEMINI_API_KEY.trim() === '') {
+    return defaultText;
+  }
 
   const whitelist = buildWhitelistedNumbers(input);
   const prompt = `Explain why "${input.candidateName}" is a valid ${

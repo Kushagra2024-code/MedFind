@@ -22,6 +22,10 @@ export interface PriceComparisonResult {
 
 export class PricesService {
   async getPriceComparison(medicineId: string): Promise<PriceComparisonResult> {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(medicineId)) {
+      throw new AppError('Medicine not found', 404);
+    }
+
     const med = await prisma.medicine.findUnique({
       where: { id: medicineId, deletedAt: null },
       include: {

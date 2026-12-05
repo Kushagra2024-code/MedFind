@@ -24,7 +24,7 @@ export interface NearbyPharmacyRow {
 }
 
 export interface NearbyPharmacyParams {
-  medicineId: string;
+  medicineId?: string;
   lat: number;
   lng: number;
   radiusMeters?: number;
@@ -49,7 +49,11 @@ export async function findNearbyPharmaciesWithStock(
     limit = 20,
   } = params;
 
-  const stockFilter = inStockOnly
+  const medicineJoinFilter = medicineId
+    ? Prisma.sql`AND i.medicine_id = ${medicineId}::uuid`
+    : Prisma.sql`AND FALSE`;
+
+  const stockFilter = inStockOnly && medicineId
     ? Prisma.sql`AND i.status IN ('IN_STOCK', 'LOW')`
     : Prisma.empty;
 
@@ -77,7 +81,7 @@ export async function findNearbyPharmaciesWithStock(
     FROM pharmacies p
     LEFT JOIN inventory_items i
       ON i.pharmacy_id = p.id
-      AND i.medicine_id = ${medicineId}::uuid
+      ${medicineJoinFilter}
     WHERE
       p.deleted_at IS NULL
       AND p.location IS NOT NULL
