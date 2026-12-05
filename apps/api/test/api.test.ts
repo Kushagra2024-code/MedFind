@@ -136,4 +136,37 @@ describe('MediFind Express REST API Endpoints', () => {
       expect(json).not.toContain('postgresql://');
     });
   });
+
+  describe('Smart Medicine Basket Optimizer', () => {
+    it('POST /api/basket/optimize optimizes multi-medicine basket across live PostGIS stock', async () => {
+      const res = await request(app)
+        .post('/api/basket/optimize')
+        .send({
+          items: [
+            { medicineId: '00000000-0000-0000-0000-000000000001', monthlyUnits: 60 },
+            { medicineId: '00000000-0000-0000-0000-000000000004', monthlyUnits: 60 },
+          ],
+          lat: 26.8467,
+          lng: 80.9462,
+          radius_m: 10000,
+          mode: 'BALANCED',
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.summary.coveredItemsCount).toBe(2);
+      expect(res.body.summary.monthlySavingsPaise).toBeGreaterThan(0);
+      expect(res.body.pharmacyStops.length).toBeGreaterThan(0);
+      expect(res.body.clinicalNotice).toContain('Tier C is strictly excluded');
+      for (const line of res.body.lineItems) {
+        expect(['EXACT', 'A', 'B']).toContain(line.equivalenceTier);
+      }
+    });
+
+    it('POST /api/basket/optimize rejects empty basket with 400', async () => {
+      const res = await request(app)
+        .post('/api/basket/optimize')
+        .send({ items: [], lat: 26.8467, lng: 80.9462 });
+      expect(res.status).toBe(400);
+    });
+  });
 });

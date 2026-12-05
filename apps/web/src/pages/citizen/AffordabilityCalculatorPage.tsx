@@ -1,151 +1,283 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
-import { Plus, Trash2, Calculator, TrendingDown, ArrowRight, ShieldCheck, Printer } from 'lucide-react';
-import { MOCK_MEDICINES } from '../../lib/mockData';
-import { BasketItem } from '../../types';
+import {
+  Plus,
+  Trash2,
+  Calculator,
+  TrendingDown,
+  ShieldCheck,
+  Printer,
+  Search,
+  Sparkles,
+  MapPin,
+  Clock,
+  Radio,
+  Building2,
+  AlertTriangle,
+  LocateFixed,
+} from 'lucide-react';
+import type { BasketOptimizeMode } from '../../types';
+import { useSearch } from '../../hooks/useSearch';
+import { BasketLineDraft, useBasketOptimizer } from '../../hooks/useBasketOptimizer';
 import { PriceCell } from '../../components/ui/PriceCell';
 import { ClinicalNotice } from '../../components/ui/ClinicalNotice';
+import { TierBadge } from '../../components/ui/TierBadge';
+import { FreshnessBadge } from '../../components/ui/FreshnessBadge';
+import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
+import { ReservationModal } from '../../components/reservation/ReservationModal';
+import { MissingMedicineModal } from '../../components/citizen/MissingMedicineModal';
+
+const QUICK_PRESETS: Array<Omit<BasketLineDraft, 'dosePerDay' | 'daysPerMonth' | 'monthlyUnits'>> = [
+  {
+    medicineId: '00000000-0000-0000-0000-000000000001',
+    brandName: 'Dolo 650',
+    genericLabel: 'Paracetamol 650mg Tablet',
+    mrpPaise: 3450,
+    packSize: 15,
+  },
+  {
+    medicineId: '00000000-0000-0000-0000-000000000004',
+    brandName: 'Glycomet 500',
+    genericLabel: 'Metformin Hydrochloride 500mg Tablet',
+    mrpPaise: 2400,
+    packSize: 10,
+  },
+  {
+    medicineId: '00000000-0000-0000-0000-000000000002',
+    brandName: 'Calpol 650',
+    genericLabel: 'Paracetamol 650mg Tablet',
+    mrpPaise: 3380,
+    packSize: 15,
+  },
+  {
+    medicineId: '00000000-0000-0000-0000-000000000003',
+    brandName: 'Paracetamol 650 PMBJP',
+    genericLabel: 'Paracetamol 650mg (Jan Aushadhi)',
+    mrpPaise: 800,
+    packSize: 10,
+  },
+];
+
+const STRATEGY_OPTIONS: Array<{ value: BasketOptimizeMode; label: string; hint: string }> = [
+  {
+    value: 'BALANCED',
+    label: 'Balanced (Cost + Stops)',
+    hint: 'Minimizes total cost while avoiding extra pharmacy trips',
+  },
+  {
+    value: 'MIN_COST',
+    label: 'Lowest Total Cost',
+    hint: 'Finds absolute lowest ₹ cost across nearby verified stores',
+  },
+  {
+    value: 'SINGLE_PHARMACY',
+    label: 'Single Pharmacy (1 Stop)',
+    hint: 'Best single store maximizing basket coverage at lowest cost',
+  },
+];
 
 export const AffordabilityCalculatorPage: React.FC = () => {
   const { t } = useTranslation();
 
-  // Initial demo basket with chronic / regular medications
-  const [basket, setBasket] = useState<BasketItem[]>([
+  // Default chronic care basket using real seeded catalog IDs
+  const [basket, setBasket] = useState<BasketLineDraft[]>([
     {
-      medicine: MOCK_MEDICINES[0], // Dolo 650 (Paracetamol 650)
-      quantityPerDay: 2,
+      ...QUICK_PRESETS[0],
+      dosePerDay: 2,
       daysPerMonth: 30,
-      monthlyQuantity: 60,
+      monthlyUnits: 60,
     },
     {
-      medicine: MOCK_MEDICINES[4], // Augmentin 625 (Amoxicillin + Clav)
-      quantityPerDay: 2,
-      daysPerMonth: 10,
-      monthlyQuantity: 20,
+      ...QUICK_PRESETS[1],
+      dosePerDay: 2,
+      daysPerMonth: 30,
+      monthlyUnits: 60,
     },
   ]);
 
-  const [selectedMedicineId, setSelectedMedicineId] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState('');
   const [dosePerDay, setDosePerDay] = useState<number>(1);
   const [daysCount, setDaysCount] = useState<number>(30);
+  const [mode, setMode] = useState<BasketOptimizeMode>('BALANCED');
+  const [radiusKm, setRadiusKm] = useState<number>(10);
+  const [allowTierB, setAllowTierB] = useState<boolean>(true);
+  const [coords, setCoords] = useState<{ lat: number; lng: number }>({
+    lat: 26.8467,
+    lng: 80.9462,
+  });
 
-  const handleAddMedicine = () => {
-    if (!selectedMedicineId) return;
-    const med = MOCK_MEDICINES.find((m) => m.id === selectedMedicineId);
-    if (!med) return;
+  const [reserveTarget, setReserveTarget] = useState<{
+    medicineName: string;
+    pharmacyName: string;
+    pricePaise: number;
+  } | null>(null);
+  const [missingMedicineName, setMissingMedicineName] = useState<string | null>(null);
 
-    if (basket.some((item) => item.medicine.id === med.id)) {
-      return; // Already in basket
+  const { data: searchData, isFetching: isSearching } = useSearch(searchQuery);
+  const optimizer = useBasketOptimizer();
+
+  const runOptimization = (
+    nextBasket: BasketLineDraft[] = basket,
+    nextMode: BasketOptimizeMode = mode,
+    nextRadiusKm: number = radiusKm,
+    nextAllowTierB: boolean = allowTierB,
+    nextCoords = coords
+  ) => {
+    if (nextBasket.length === 0) return;
+    optimizer.mutate({
+      items: nextBasket,
+      lat: nextCoords.lat,
+      lng: nextCoords.lng,
+      radiusMeters: nextRadiusKm * 1000,
+      mode: nextMode,
+      allowTierB: nextAllowTierB,
+    });
+  };
+
+  useEffect(() => {
+    runOptimization();
+    // Run initial optimization once on page mount for the default basket
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const addDraftToBasket = (
+    med: Omit<BasketLineDraft, 'dosePerDay' | 'daysPerMonth' | 'monthlyUnits'>
+  ) => {
+    if (basket.some((b) => b.medicineId === med.medicineId)) {
+      return;
     }
-
-    const monthlyQty = dosePerDay * daysCount;
-    setBasket((prev) => [
-      ...prev,
+    const monthlyUnits = Math.max(1, dosePerDay * daysCount);
+    const updated = [
+      ...basket,
       {
-        medicine: med,
-        quantityPerDay: dosePerDay,
+        ...med,
+        dosePerDay,
         daysPerMonth: daysCount,
-        monthlyQuantity: monthlyQty,
+        monthlyUnits,
       },
-    ]);
-    setSelectedMedicineId('');
+    ];
+    setBasket(updated);
+    setSearchQuery('');
+    runOptimization(updated);
   };
 
-  const handleRemove = (medId: string) => {
-    setBasket((prev) => prev.filter((item) => item.medicine.id !== medId));
-  };
-
-  // Calculations:
-  // For each item, unit cost = mrpPaise / packSize (assumed ~10 units/pack standard)
-  // Branded MRP total
-  // Validated generic substitute (approx 50% discount)
-  // Jan Aushadhi (PMBJP) price (approx 75-80% discount or known rate)
-  const calculateTotals = () => {
-    let brandedTotalPaise = 0;
-    let genericTotalPaise = 0;
-    let pmbjpTotalPaise = 0;
-
-    for (const item of basket) {
-      const units = item.monthlyQuantity;
-      const basePackSize = 10;
-      const packCount = Math.ceil(units / basePackSize);
-
-      const itemMrp = item.medicine.mrpPaise || 3000;
-      brandedTotalPaise += packCount * itemMrp;
-
-      // Typical validated branded generic rate (~45% of MRP)
-      genericTotalPaise += Math.round(packCount * itemMrp * 0.45);
-
-      // Typical PMBJP Jan Aushadhi rate (~20% of MRP)
-      pmbjpTotalPaise += Math.round(packCount * itemMrp * 0.2);
+  const handleRemove = (medicineId: string) => {
+    const updated = basket.filter((b) => b.medicineId !== medicineId);
+    setBasket(updated);
+    if (updated.length > 0) {
+      runOptimization(updated);
     }
-
-    const monthlySavingsPaise = Math.max(0, brandedTotalPaise - pmbjpTotalPaise);
-    const annualSavingsPaise = monthlySavingsPaise * 12;
-    const savingsPercent =
-      brandedTotalPaise > 0 ? Math.round((monthlySavingsPaise / brandedTotalPaise) * 100) : 0;
-
-    return {
-      brandedTotalPaise,
-      genericTotalPaise,
-      pmbjpTotalPaise,
-      monthlySavingsPaise,
-      annualSavingsPaise,
-      savingsPercent,
-    };
   };
 
-  const totals = calculateTotals();
+  const handleUseGps = () => {
+    if (typeof navigator !== 'undefined' && 'geolocation' in navigator) {
+      navigator.geolocation.getCurrentPosition((pos) => {
+        const next = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        setCoords(next);
+        runOptimization(basket, mode, radiusKm, allowTierB, next);
+      });
+    }
+  };
+
+  const result = basket.length > 0 ? optimizer.data : undefined;
 
   return (
     <main id="main-content" className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-8">
       {/* Top Banner */}
       <div className="bg-gradient-to-r from-teal-800 to-emerald-900 rounded-3xl p-6 sm:p-10 text-white shadow-md mb-8">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-700/60 border border-emerald-500/40 text-emerald-200 text-xs font-semibold uppercase tracking-wider mb-3">
-          <Calculator className="w-3.5 h-3.5" />
-          {t('calculator.badge', 'Monthly Medicine Affordability Planner')}
+          <Sparkles className="w-3.5 h-3.5" />
+          {t('calculator.badge', 'Smart Medicine Basket Optimizer')}
         </div>
         <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight mb-3">
-          Calculate Your Medicine Basket Savings
+          Smart Medicine Basket Optimizer
         </h1>
-        <p className="text-emerald-100 max-w-2xl text-sm sm:text-base leading-relaxed">
-          Compare your regular family prescriptions across Branded MRP, Validated Generics, and Jan Aushadhi Kendras. Honest estimated vs realised cost comparisons without hidden commissions.
+        <p className="text-emerald-100 max-w-3xl text-sm sm:text-base leading-relaxed">
+          Optimize your full monthly prescription across clinically eligible alternatives, real-time PostGIS pharmacy stock, and official PMBJP / NPPA pricing — balancing lowest ₹ total cost with minimal store stops.
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        {/* Left Column: Basket Management */}
+        {/* Left Column: Basket Builder & Optimization Results */}
         <div className="lg:col-span-8 space-y-6">
-          {/* Add Medicine to Basket Card */}
-          <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm">
-            <h2 className="text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
+          {/* Add Medicine Card */}
+          <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
+            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
               <Plus className="w-5 h-5 text-emerald-600" />
-              Add Medicine to Prescription Basket
+              Add Medicines to Prescription Basket
             </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-              <div className="sm:col-span-6">
-                <label htmlFor="medicine-select" className="block text-xs font-semibold text-slate-600 mb-1">
-                  Select Medicine
-                </label>
-                <select
-                  id="medicine-select"
-                  value={selectedMedicineId}
-                  onChange={(e) => setSelectedMedicineId(e.target.value)}
-                  className="w-full h-11 px-3 rounded-xl border border-slate-300 bg-white text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+              <div className="sm:col-span-6 relative">
+                <label
+                  htmlFor="basket-search-input"
+                  className="block text-xs font-semibold text-slate-600 mb-1"
                 >
-                  <option value="">-- Choose from catalog --</option>
-                  {MOCK_MEDICINES.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.brandName || m.name} ({m.genericName})
-                    </option>
-                  ))}
-                </select>
+                  Search Medicine Catalog
+                </label>
+                <div className="relative">
+                  <Search
+                    className="w-4 h-4 text-slate-400 absolute left-3 top-3.5"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="basket-search-input"
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Type brand or salt (e.g., Dolo, Metformin)..."
+                    className="w-full h-11 pl-9 pr-3 rounded-xl border border-slate-300 bg-white text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  />
+                </div>
+
+                {/* Live Search Dropdown */}
+                {searchQuery.trim().length > 1 && (
+                  <div className="absolute z-20 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-60 overflow-y-auto">
+                    {isSearching ? (
+                      <div className="p-3 text-xs text-slate-500">Searching catalog...</div>
+                    ) : searchData?.medicines && searchData.medicines.length > 0 ? (
+                      searchData.medicines.map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() =>
+                            addDraftToBasket({
+                              medicineId: m.id,
+                              brandName: m.brandName || m.name,
+                              genericLabel: m.compositionSummary || m.genericName,
+                              mrpPaise: m.mrpPaise || 3000,
+                              packSize: 10,
+                            })
+                          }
+                          className="w-full text-left px-3 py-2.5 hover:bg-emerald-50 border-b border-slate-100 last:border-b-0 flex items-center justify-between gap-2"
+                        >
+                          <div>
+                            <div className="text-sm font-semibold text-slate-900">
+                              {m.brandName || m.name}
+                            </div>
+                            <div className="text-xs text-slate-500">
+                              {m.compositionSummary || m.genericName}
+                            </div>
+                          </div>
+                          <span className="text-xs font-bold text-emerald-700 shrink-0">
+                            <PriceCell paise={m.mrpPaise || 0} size="sm" />
+                          </span>
+                        </button>
+                      ))
+                    ) : (
+                      <div className="p-3 text-xs text-slate-500">
+                        No catalog matches for "{searchQuery}".
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="sm:col-span-3">
-                <label htmlFor="dose-select" className="block text-xs font-semibold text-slate-600 mb-1">
+                <label
+                  htmlFor="dose-select"
+                  className="block text-xs font-semibold text-slate-600 mb-1"
+                >
                   Dose / Day
                 </label>
                 <input
@@ -160,7 +292,10 @@ export const AffordabilityCalculatorPage: React.FC = () => {
               </div>
 
               <div className="sm:col-span-3">
-                <label htmlFor="days-select" className="block text-xs font-semibold text-slate-600 mb-1">
+                <label
+                  htmlFor="days-select"
+                  className="block text-xs font-semibold text-slate-600 mb-1"
+                >
                   Days / Month
                 </label>
                 <input
@@ -175,67 +310,83 @@ export const AffordabilityCalculatorPage: React.FC = () => {
               </div>
             </div>
 
-            <button
-              onClick={handleAddMedicine}
-              disabled={!selectedMedicineId}
-              className="mt-4 w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 text-white font-semibold text-sm hover:bg-emerald-700 disabled:opacity-50 transition-colors min-h-[44px]"
-            >
-              Add to Basket
-            </button>
+            {/* Quick-add Presets */}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <span className="text-xs font-semibold text-slate-500">Quick Add:</span>
+              {QUICK_PRESETS.map((preset) => {
+                const added = basket.some((b) => b.medicineId === preset.medicineId);
+                return (
+                  <button
+                    key={preset.medicineId}
+                    type="button"
+                    disabled={added}
+                    onClick={() => addDraftToBasket(preset)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                      added
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 opacity-60 cursor-default'
+                        : 'bg-slate-50 hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 border-slate-200 hover:border-emerald-300'
+                    }`}
+                  >
+                    {added ? `✓ ${preset.brandName}` : `+ ${preset.brandName}`}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Current Basket Table */}
           <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-base font-bold text-slate-900">
-                Your Monthly Basket ({basket.length} {basket.length === 1 ? 'medicine' : 'medicines'})
+                Your Monthly Basket ({basket.length}{' '}
+                {basket.length === 1 ? 'medicine' : 'medicines'})
               </h2>
               {basket.length > 0 && (
                 <button
+                  type="button"
                   onClick={() => window.print()}
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 border border-slate-200 px-3 py-1.5 rounded-lg"
                 >
-                  <Printer className="w-3.5 h-3.5" /> Print Summary
+                  <Printer className="w-3.5 h-3.5" /> Print Plan
                 </button>
               )}
             </div>
 
             {basket.length === 0 ? (
-              <div className="py-12 text-center text-slate-500 text-sm">
-                Your basket is empty. Select a medicine above to calculate savings.
+              <div className="py-10 text-center text-slate-500 text-sm">
+                Your basket is empty. Search or quick-add medicines above to run optimization.
               </div>
             ) : (
               <div className="divide-y divide-slate-100">
                 {basket.map((item) => (
-                  <div key={item.medicine.id} className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div className="space-y-1">
-                      <div className="font-bold text-slate-900 text-sm">
-                        {item.medicine.brandName || item.medicine.name}
-                      </div>
-                      <div className="text-xs text-slate-500">
-                        {item.medicine.genericName} • {item.medicine.strength}
-                      </div>
+                  <div
+                    key={item.medicineId}
+                    className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="font-bold text-slate-900 text-sm">{item.brandName}</div>
+                      <div className="text-xs text-slate-500">{item.genericLabel}</div>
                       <div className="text-xs font-medium text-emerald-800 bg-emerald-50 inline-block px-2 py-0.5 rounded">
-                        Published MRP: <PriceCell paise={item.medicine.mrpPaise || 3000} /> / pack
+                        MRP: <PriceCell paise={item.mrpPaise} /> / pack ({item.packSize} units)
                       </div>
                     </div>
 
                     <div className="flex items-center gap-4 self-end sm:self-center">
-                      <div className="flex items-center gap-2">
-                        <div className="text-right">
-                          <div className="text-xs font-semibold text-slate-700">
-                            {item.quantityPerDay} / day × {item.daysPerMonth} days
-                          </div>
-                          <div className="text-[11px] text-slate-500 font-medium">
-                            {item.monthlyQuantity} units ({Math.ceil(item.monthlyQuantity / 10)} packs/mo)
-                          </div>
+                      <div className="text-right">
+                        <div className="text-xs font-semibold text-slate-700">
+                          {item.dosePerDay} / day × {item.daysPerMonth} days
+                        </div>
+                        <div className="text-[11px] text-slate-500 font-medium">
+                          {item.monthlyUnits} units / month
                         </div>
                       </div>
 
                       <button
-                        onClick={() => handleRemove(item.medicine.id)}
+                        type="button"
+                        onClick={() => handleRemove(item.medicineId)}
                         className="p-2 text-slate-400 hover:text-red-600 transition-colors rounded-lg hover:bg-red-50"
                         title="Remove from basket"
+                        aria-label={`Remove ${item.brandName} from basket`}
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -246,6 +397,268 @@ export const AffordabilityCalculatorPage: React.FC = () => {
             )}
           </div>
 
+          {/* Optimization Preferences */}
+          <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <Calculator className="w-5 h-5 text-emerald-600" />
+                Optimization Constraints &amp; Strategy
+              </h2>
+              <div className="flex items-center gap-2">
+                <select
+                  aria-label="Search radius"
+                  value={radiusKm}
+                  onChange={(e) => {
+                    const nextR = Number(e.target.value);
+                    setRadiusKm(nextR);
+                    runOptimization(basket, mode, nextR, allowTierB, coords);
+                  }}
+                  className="h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700"
+                >
+                  <option value={3}>Within 3 km</option>
+                  <option value={5}>Within 5 km</option>
+                  <option value={10}>Within 10 km</option>
+                  <option value={25}>Within 25 km</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={handleUseGps}
+                  className="inline-flex items-center gap-1 h-9 px-3 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700"
+                >
+                  <LocateFixed className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>GPS</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {STRATEGY_OPTIONS.map((opt) => {
+                const active = mode === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => {
+                      setMode(opt.value);
+                      runOptimization(basket, opt.value, radiusKm, allowTierB, coords);
+                    }}
+                    className={`text-left p-3.5 rounded-2xl border transition-all ${
+                      active
+                        ? 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-500/20'
+                        : 'bg-white border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="text-xs font-bold text-slate-900">{opt.label}</div>
+                    <div className="text-[11px] text-slate-500 mt-1">{opt.hint}</div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+              <label className="inline-flex items-center gap-2 text-xs text-slate-700 font-medium cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={allowTierB}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setAllowTierB(checked);
+                    runOptimization(basket, mode, radiusKm, checked, coords);
+                  }}
+                  className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                />
+                <span>
+                  Include Tier B clinically similar substitutes (requires pharmacist confirmation; Tier C strictly excluded)
+                </span>
+              </label>
+
+              <button
+                type="button"
+                disabled={basket.length === 0 || optimizer.isPending}
+                onClick={() => runOptimization()}
+                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm disabled:opacity-50 min-h-[44px] shrink-0"
+              >
+                {optimizer.isPending ? 'Optimizing...' : 'Optimize Basket'}
+              </button>
+            </div>
+          </div>
+
+          {/* Live Pharmacy Shopping Plan */}
+          {optimizer.isPending ? (
+            <div className="bg-white border border-slate-200 rounded-3xl p-10 flex flex-col items-center justify-center">
+              <LoadingSpinner size="lg" />
+              <p className="text-sm text-slate-500 mt-3">
+                Computing clinical equivalence &amp; PostGIS inventory optimization...
+              </p>
+            </div>
+          ) : (
+            result && (
+              <div className="space-y-5">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-lg font-bold text-slate-900">
+                    Optimized Pharmacy Fulfillment Plan ({result.summary.stopsCount}{' '}
+                    {result.summary.stopsCount === 1 ? 'stop' : 'stops'})
+                  </h2>
+                  <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
+                    {result.summary.coveredItemsCount}/{result.summary.totalItemsCount} stocked nearby
+                  </span>
+                </div>
+
+                {result.pharmacyStops.map((stop, idx) => (
+                  <article
+                    key={stop.pharmacyId}
+                    className="bg-white border-2 border-emerald-200 rounded-3xl p-6 shadow-sm space-y-4"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-4 border-b border-slate-100">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="px-2 py-0.5 rounded-md bg-slate-900 text-white text-xs font-bold">
+                            Stop {idx + 1}
+                          </span>
+                          <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
+                            {stop.pharmacyName}
+                          </h3>
+                          {stop.kind === 'JAN_AUSHADHI_KENDRA' && (
+                            <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                              Jan Aushadhi Kendra
+                            </span>
+                          )}
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
+                            <Building2 className="w-3.5 h-3.5" /> Verified
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-500 flex items-center gap-1.5">
+                          <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          <span>
+                            {(stop.distanceMeters / 1000).toFixed(2)} km away •{' '}
+                            {stop.addressLine || 'Verified Address'}
+                            {stop.pincode ? ` (${stop.pincode})` : ''}
+                          </span>
+                        </p>
+                      </div>
+
+                      <div className="text-left sm:text-right shrink-0">
+                        <span className="text-xs text-slate-500 block">Stop Subtotal</span>
+                        <PriceCell paise={stop.subtotalPaise} size="lg" />
+                      </div>
+                    </div>
+
+                    <div className="divide-y divide-slate-100">
+                      {stop.items.map((line) => (
+                        <div
+                          key={`${stop.pharmacyId}-${line.prescribedMedicineId}`}
+                          className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        >
+                          <div className="space-y-1.5">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-xs text-slate-500 line-through">
+                                {line.prescribedBrandName}
+                              </span>
+                              <span className="text-xs font-bold text-slate-400">→</span>
+                              <span className="text-sm font-bold text-slate-900">
+                                {line.recommendedBrandName}
+                              </span>
+
+                              {line.equivalenceTier === 'EXACT' ? (
+                                <span className="px-2 py-0.5 rounded text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                                  Exact Prescribed Brand
+                                </span>
+                              ) : (
+                                <TierBadge tier={line.equivalenceTier} showDescription={false} />
+                              )}
+
+                              {line.freshnessBand && (
+                                <FreshnessBadge freshness={line.freshnessBand} />
+                              )}
+                            </div>
+
+                            <div className="text-xs text-slate-600">
+                              {line.recommendedGenericLabel} • {line.recommendedPacksRequired}{' '}
+                              {line.recommendedPacksRequired === 1 ? 'pack' : 'packs'} (
+                              {line.recommendedPackSize} units/pack) ×{' '}
+                              <PriceCell paise={line.unitPackPricePaise} size="sm" />
+                            </div>
+
+                            {line.requiresPharmacistConfirmation && (
+                              <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
+                                <AlertTriangle className="w-3 h-3 text-amber-600" />
+                                <span>Pharmacist confirmation recommended before switching</span>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-3 self-end sm:self-center shrink-0">
+                            <div className="text-right">
+                              <PriceCell paise={line.optimizedMonthlyPaise} size="md" />
+                              {line.monthlySavingsPaise > 0 && (
+                                <div className="text-[11px] font-bold text-emerald-700">
+                                  Save {line.savingsPercentage}% (
+                                  <PriceCell paise={line.monthlySavingsPaise} size="sm" />)
+                                </div>
+                              )}
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setReserveTarget({
+                                  medicineName: line.recommendedBrandName,
+                                  pharmacyName: stop.pharmacyName,
+                                  pricePaise: line.unitPackPricePaise,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-semibold min-h-[40px]"
+                            >
+                              <Clock className="w-3.5 h-3.5 text-emerald-600" />
+                              <span>Hold 3h</span>
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </article>
+                ))}
+
+                {/* Unstocked Items (Catalog Benchmark + Missing Medicine Broadcast) */}
+                {result.unstockedItems.length > 0 && (
+                  <div className="bg-amber-50/70 border border-amber-300 rounded-3xl p-6 space-y-4">
+                    <div className="flex items-center gap-2 text-amber-900 font-bold text-sm">
+                      <Radio className="w-4 h-4 text-amber-600" />
+                      <span>
+                        Not Currently Confirmed In Stock Nearby ({result.unstockedItems.length})
+                      </span>
+                    </div>
+                    <div className="divide-y divide-amber-200/70">
+                      {result.unstockedItems.map((line) => (
+                        <div
+                          key={line.prescribedMedicineId}
+                          className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        >
+                          <div className="space-y-1">
+                            <div className="text-sm font-bold text-slate-900">
+                              {line.prescribedBrandName} → {line.recommendedBrandName}
+                            </div>
+                            <div className="text-xs text-slate-600">
+                              Catalog best rate: <PriceCell paise={line.optimizedMonthlyPaise} /> / mo
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setMissingMedicineName(line.recommendedBrandName)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold min-h-[40px] shrink-0"
+                          >
+                            <Radio className="w-3.5 h-3.5" />
+                            <span>Broadcast Request</span>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )
+          )}
+
           {/* Mandatory Clinical Notice */}
           <ClinicalNotice />
         </div>
@@ -254,48 +667,39 @@ export const AffordabilityCalculatorPage: React.FC = () => {
         <div className="lg:col-span-4 space-y-6">
           <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm sticky top-24 space-y-6">
             <h2 className="text-base font-bold text-slate-900 pb-3 border-b border-slate-100">
-              Monthly Cost Comparison
+              Optimized Basket Summary
             </h2>
 
-            {/* Three-Tier Comparison Cards */}
             <div className="space-y-3">
               {/* 1. Branded MRP */}
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200">
                 <div className="flex items-center justify-between mb-1">
-                  <span className="text-xs font-semibold text-slate-600">Branded MRP Total</span>
-                  <span className="text-xs font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-700">Retail</span>
+                  <span className="text-xs font-semibold text-slate-600">
+                    Current Branded MRP
+                  </span>
+                  <span className="text-xs font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-700">
+                    Baseline
+                  </span>
                 </div>
                 <div className="text-xl font-bold text-slate-800">
-                  <PriceCell paise={totals.brandedTotalPaise} />
+                  <PriceCell paise={result?.summary.baselineMonthlyPaise ?? 0} />
                   <span className="text-xs font-normal text-slate-500 ml-1">/ month</span>
                 </div>
               </div>
 
-              {/* 2. Validated Generics */}
-              <div className="p-4 rounded-2xl bg-blue-50 border border-blue-200">
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-xs font-semibold text-blue-900">Validated Generic Equivalent</span>
-                  <span className="text-xs font-bold px-2 py-0.5 rounded bg-blue-100 text-blue-800">~55% off</span>
-                </div>
-                <div className="text-xl font-bold text-blue-950">
-                  <PriceCell paise={totals.genericTotalPaise} />
-                  <span className="text-xs font-normal text-blue-700 ml-1">/ month</span>
-                </div>
-              </div>
-
-              {/* 3. Jan Aushadhi (PMBJP) */}
+              {/* 2. Optimized Basket Cost */}
               <div className="p-4 rounded-2xl bg-emerald-50 border-2 border-emerald-500 shadow-sm ring-2 ring-emerald-500/10">
                 <div className="flex items-center justify-between mb-1">
                   <span className="text-xs font-bold text-emerald-950 flex items-center gap-1">
                     <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
-                    Jan Aushadhi Kendra (PMBJP)
+                    Optimized Plan ({result?.summary.stopsCount ?? 0} stops)
                   </span>
                   <span className="text-xs font-bold px-2 py-0.5 rounded bg-emerald-600 text-white">
-                    {totals.savingsPercent}% off
+                    {result?.summary.savingsPercentage ?? 0}% off
                   </span>
                 </div>
                 <div className="text-2xl font-black text-emerald-900">
-                  <PriceCell paise={totals.pmbjpTotalPaise} />
+                  <PriceCell paise={result?.summary.optimizedInStockMonthlyPaise ?? 0} />
                   <span className="text-xs font-normal text-emerald-700 ml-1">/ month</span>
                 </div>
               </div>
@@ -304,27 +708,55 @@ export const AffordabilityCalculatorPage: React.FC = () => {
             {/* Savings Highlight */}
             <div className="bg-gradient-to-br from-emerald-600 to-teal-700 rounded-2xl p-5 text-white">
               <div className="flex items-center gap-1.5 text-emerald-100 text-xs font-semibold mb-1">
-                <TrendingDown className="w-4 h-4" /> Potential Monthly Savings
+                <TrendingDown className="w-4 h-4" /> Realized Monthly Savings
               </div>
               <div className="text-3xl font-extrabold tracking-tight mb-2">
-                <PriceCell paise={totals.monthlySavingsPaise} />
+                <PriceCell paise={result?.summary.monthlySavingsPaise ?? 0} />
               </div>
               <div className="text-xs text-emerald-100 border-t border-emerald-500/40 pt-2 flex items-center justify-between">
                 <span>Annualized Family Savings:</span>
-                <span className="font-bold text-white"><PriceCell paise={totals.annualSavingsPaise} /> / yr</span>
+                <span className="font-bold text-white">
+                  <PriceCell paise={result?.summary.annualSavingsPaise ?? 0} /> / yr
+                </span>
               </div>
             </div>
 
-            {/* Next Steps */}
-            <Link
-              to="/nearby"
-              className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-slate-900 text-white font-bold text-sm hover:bg-slate-800 transition-colors shadow-sm min-h-[44px]"
-            >
-              Find Nearest Kendra to Buy <ArrowRight className="w-4 h-4" />
-            </Link>
+            <div className="text-xs text-slate-500 space-y-1 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+              <div className="flex justify-between">
+                <span>Mode:</span>
+                <strong className="text-slate-700">{mode.replace('_', ' ')}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span>Nearby Radius:</span>
+                <strong className="text-slate-700">{radiusKm} km</strong>
+              </div>
+              <div className="flex justify-between">
+                <span>Stock Coverage:</span>
+                <strong className="text-slate-700">
+                  {result?.summary.coveredItemsCount ?? 0} / {result?.summary.totalItemsCount ?? 0} items
+                </strong>
+              </div>
+            </div>
           </div>
         </div>
       </div>
+
+      {/* Hold 3h Reservation Modal */}
+      <ReservationModal
+        isOpen={Boolean(reserveTarget)}
+        onClose={() => setReserveTarget(null)}
+        medicineName={reserveTarget?.medicineName || ''}
+        pharmacyName={reserveTarget?.pharmacyName || ''}
+        pricePaise={reserveTarget?.pricePaise || 0}
+      />
+
+      {/* Missing Medicine Broadcast Modal */}
+      <MissingMedicineModal
+        isOpen={Boolean(missingMedicineName)}
+        onClose={() => setMissingMedicineName(null)}
+        initialMedicineName={missingMedicineName || ''}
+        initialCoords={coords}
+      />
     </main>
   );
 };

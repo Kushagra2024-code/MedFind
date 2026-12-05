@@ -16,6 +16,7 @@ import { reviewsRouter } from './modules/reviews/reviews.router.js';
 import { schemesRouter } from './modules/schemes/schemes.router.js';
 import { uploadsRouter } from './modules/uploads/uploads.router.js';
 import { aiRouter } from './modules/ai/ai.router.js';
+import { basketRouter } from './modules/basket/basket.router.js';
 import { requestsRouter, reservationsRouter } from './modules/requests/requests.router.js';
 
 export const app: express.Express = express();
@@ -53,6 +54,7 @@ app.use('/api/admin', adminRouter);
 app.use('/api/reviews', reviewsRouter);
 app.use('/api/uploads', uploadsRouter);
 app.use('/api/ai', aiRouter);
+app.use('/api/basket', basketRouter);
 app.use('/api/requests', requestsRouter);
 app.use('/api/reservations', reservationsRouter);
 

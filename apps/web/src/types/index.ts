@@ -214,3 +214,70 @@ export interface ReservationRequest {
   status: 'REQUESTED' | 'ACCEPTED' | 'DECLINED' | 'EXPIRED';
   createdAt: string;
 }
+
+export type BasketOptimizeMode = 'MIN_COST' | 'SINGLE_PHARMACY' | 'BALANCED';
+
+export interface BasketOptimizedLineItem {
+  prescribedMedicineId: string;
+  prescribedBrandName: string;
+  prescribedMrpPaise: number;
+  prescribedPackSize: number;
+  monthlyUnits: number;
+  prescribedPacksRequired: number;
+  baselineMonthlyPaise: number;
+  status: 'IN_STOCK_OPTIMIZED' | 'CATALOG_ONLY';
+  recommendedMedicineId: string;
+  recommendedBrandName: string;
+  recommendedGenericLabel: string;
+  recommendedIsPmbjp: boolean;
+  recommendedIsGeneric: boolean;
+  equivalenceTier: 'EXACT' | 'A' | 'B';
+  requiresPharmacistConfirmation: boolean;
+  reasons: string[];
+  recommendedPackSize: number;
+  recommendedPacksRequired: number;
+  unitPackPricePaise: number;
+  optimizedMonthlyPaise: number;
+  monthlySavingsPaise: number;
+  savingsPercentage: number;
+  pharmacyId: string | null;
+  pharmacyName: string | null;
+  pharmacyKind: 'PARTNER' | 'DIRECTORY' | 'JAN_AUSHADHI_KENDRA' | null;
+  distanceMeters: number | null;
+  stockStatus: string | null;
+  freshnessBand: FreshnessStatus | null;
+}
+
+export interface BasketPharmacyStop {
+  pharmacyId: string;
+  pharmacyName: string;
+  kind: 'PARTNER' | 'DIRECTORY' | 'JAN_AUSHADHI_KENDRA';
+  addressLine: string | null;
+  pincode: string | null;
+  phone: string | null;
+  distanceMeters: number;
+  verifyStatus: string;
+  itemsCount: number;
+  subtotalPaise: number;
+  items: BasketOptimizedLineItem[];
+}
+
+export interface BasketOptimizeResponse {
+  mode: BasketOptimizeMode;
+  summary: {
+    baselineMonthlyPaise: number;
+    optimizedInStockMonthlyPaise: number;
+    catalogBestMonthlyPaise: number;
+    monthlySavingsPaise: number;
+    annualSavingsPaise: number;
+    savingsPercentage: number;
+    coveredItemsCount: number;
+    totalItemsCount: number;
+    stopsCount: number;
+    hasTierBSwaps: boolean;
+  };
+  pharmacyStops: BasketPharmacyStop[];
+  lineItems: BasketOptimizedLineItem[];
+  unstockedItems: BasketOptimizedLineItem[];
+  clinicalNotice: string;
+}

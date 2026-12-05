@@ -614,6 +614,105 @@ export const SchemeDetailSchema = z.object({
 export type SchemeDetail = z.infer<typeof SchemeDetailSchema>;
 
 // ==========================================
+// 8B. Smart Medicine Basket Optimizer Schemas
+// ==========================================
+
+export const BasketOptimizeMode = {
+  MIN_COST: 'MIN_COST',
+  SINGLE_PHARMACY: 'SINGLE_PHARMACY',
+  BALANCED: 'BALANCED',
+} as const;
+export type BasketOptimizeMode = (typeof BasketOptimizeMode)[keyof typeof BasketOptimizeMode];
+
+export const BasketItemInputSchema = z.object({
+  medicineId: z.string().uuid(),
+  monthlyUnits: z.number().int().min(1).max(1000).default(30),
+  allowTierB: z.boolean().default(true),
+});
+export type BasketItemInput = z.infer<typeof BasketItemInputSchema>;
+
+export const BasketOptimizeRequestSchema = z.object({
+  items: z.array(BasketItemInputSchema).min(1).max(20),
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  radius_m: z.number().min(500).max(50000).default(10000),
+  mode: z
+    .enum([
+      BasketOptimizeMode.MIN_COST,
+      BasketOptimizeMode.SINGLE_PHARMACY,
+      BasketOptimizeMode.BALANCED,
+    ])
+    .default(BasketOptimizeMode.BALANCED),
+  verifiedOnly: z.boolean().default(true),
+});
+export type BasketOptimizeRequestDto = z.infer<typeof BasketOptimizeRequestSchema>;
+
+export interface BasketOptimizedLineItem {
+  prescribedMedicineId: string;
+  prescribedBrandName: string;
+  prescribedMrpPaise: number;
+  prescribedPackSize: number;
+  monthlyUnits: number;
+  prescribedPacksRequired: number;
+  baselineMonthlyPaise: number;
+  status: 'IN_STOCK_OPTIMIZED' | 'CATALOG_ONLY';
+  recommendedMedicineId: string;
+  recommendedBrandName: string;
+  recommendedGenericLabel: string;
+  recommendedIsPmbjp: boolean;
+  recommendedIsGeneric: boolean;
+  equivalenceTier: 'EXACT' | 'A' | 'B';
+  requiresPharmacistConfirmation: boolean;
+  reasons: string[];
+  recommendedPackSize: number;
+  recommendedPacksRequired: number;
+  unitPackPricePaise: number;
+  optimizedMonthlyPaise: number;
+  monthlySavingsPaise: number;
+  savingsPercentage: number;
+  pharmacyId: string | null;
+  pharmacyName: string | null;
+  pharmacyKind: PharmacyKind | null;
+  distanceMeters: number | null;
+  stockStatus: StockStatus | null;
+  freshnessBand: FreshnessBand | null;
+}
+
+export interface BasketPharmacyStop {
+  pharmacyId: string;
+  pharmacyName: string;
+  kind: PharmacyKind;
+  addressLine: string | null;
+  pincode: string | null;
+  phone: string | null;
+  distanceMeters: number;
+  verifyStatus: VerifyStatus;
+  itemsCount: number;
+  subtotalPaise: number;
+  items: BasketOptimizedLineItem[];
+}
+
+export interface BasketOptimizeResponse {
+  mode: BasketOptimizeMode;
+  summary: {
+    baselineMonthlyPaise: number;
+    optimizedInStockMonthlyPaise: number;
+    catalogBestMonthlyPaise: number;
+    monthlySavingsPaise: number;
+    annualSavingsPaise: number;
+    savingsPercentage: number;
+    coveredItemsCount: number;
+    totalItemsCount: number;
+    stopsCount: number;
+    hasTierBSwaps: boolean;
+  };
+  pharmacyStops: BasketPharmacyStop[];
+  lineItems: BasketOptimizedLineItem[];
+  unstockedItems: BasketOptimizedLineItem[];
+  clinicalNotice: string;
+}
+
+// ==========================================
 // 9. Utility Functions (Zero-Float Guarantee)
 // ==========================================
 
