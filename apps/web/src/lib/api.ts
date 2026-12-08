@@ -73,8 +73,9 @@ class ApiClient {
 
   public async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
     const url = endpoint.startsWith('http') ? endpoint : `${BASE_URL}${endpoint}`;
+    const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
     const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
+      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
       ...(options.headers as Record<string, string>),
     };
 
@@ -118,11 +119,24 @@ class ApiClient {
       }
 
       if (!response.ok) {
-        throw new Error(`API Error ${response.status}: ${response.statusText}`);
+        let message = `API Error ${response.status}: ${response.statusText}`;
+        try {
+          const errJson = await response.json();
+          if (errJson?.error) message = errJson.error;
+        } catch {
+          // ignore non-json error body
+        }
+        throw new Error(message);
       }
 
       return response.json();
-    } catch {
+    } catch (err) {
+      if (
+        endpoint.includes('/uploads/') ||
+        endpoint.includes('/ai/extract-prescription')
+      ) {
+        throw err;
+      }
       // Offline/demo fallback handler
       return this.handleFallback<T>(endpoint, options);
     }

@@ -9,7 +9,14 @@ const uploadMiddleware = multer({
     fileSize: 5 * 1024 * 1024, // 5 MB max per blueprint §5.11
   },
   fileFilter: (_req, file, cb) => {
-    if (file.mimetype === 'text/csv' || file.originalname.endsWith('.csv')) {
+    const isCsvName = file.originalname.toLowerCase().endsWith('.csv');
+    const allowedMimes = new Set([
+      'text/csv',
+      'application/csv',
+      'application/vnd.ms-excel',
+      'text/plain',
+    ]);
+    if (allowedMimes.has(file.mimetype) || isCsvName) {
       cb(null, true);
     } else {
       cb(new Error('Only CSV files are accepted'));

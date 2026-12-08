@@ -123,6 +123,42 @@ describe('MediFind Express REST API Endpoints', () => {
       expect(res.status).toBe(401);
     });
 
+    it('POST /api/uploads/:pharmacyId/csv parses uploaded CSV file and matches catalog rows', async () => {
+      const { prisma } = await import('@medifind/db');
+      const pharmacy = await prisma.pharmacy.findFirst();
+      const user = await prisma.user.findFirst();
+      expect(pharmacy).toBeTruthy();
+      expect(user).toBeTruthy();
+
+      const adminToken = (await import('jsonwebtoken')).default.sign(
+        {
+          userId: user!.id,
+          email: user!.email,
+          role: 'ADMIN',
+          language: 'en',
+        },
+        (await import('@medifind/config')).env.JWT_ACCESS_SECRET,
+        { expiresIn: '15m' }
+      );
+
+      const csvBody =
+        'DrugName,Strength,Form,InStock,SellingPriceRupees,MRP\n' +
+        `Dolo 650,650mg,Tablet,true,31.00,33.50\n` +
+        `Unknown Test Drug ${Date.now()},10mg,Tablet,true,20.00,25.00\n`;
+
+      const res = await request(app)
+        .post(`/api/uploads/${pharmacy!.id}/csv`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .attach('file', Buffer.from(csvBody, 'utf-8'), 'inventory.csv');
+
+      expect(res.status).toBe(202);
+      expect(res.body.totalRows).toBe(2);
+      expect(res.body.matchedCount).toBe(1);
+      expect(res.body.rejectedCount).toBe(1);
+      expect(res.body.rows[0].status).toBe('MATCHED');
+      expect(res.body.rows[1].status).toBe('REJECTED');
+    });
+
     it('POST /api/auth/refresh rejects requests with missing refresh tokens (400)', async () => {
       const res = await request(app).post('/api/auth/refresh').send({});
       expect(res.status).toBe(400);

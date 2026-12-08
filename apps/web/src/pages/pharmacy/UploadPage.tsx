@@ -12,6 +12,7 @@ import {
   Check,
 } from 'lucide-react';
 import { useInventory } from '../../hooks/useInventory';
+import { useAuth } from '../../hooks/useAuth';
 import { InventoryUploadSummary } from '../../types';
 import { PriceCell } from '../../components/ui/PriceCell';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
@@ -19,28 +20,56 @@ import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 export const UploadPage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { uploadCsv, isUploadingCsv } = useInventory();
+  const { user } = useAuth();
+  const { uploadCsv, isUploadingCsv } = useInventory(user?.pharmacyId);
 
   const [file, setFile] = useState<File | null>(null);
   const [uploadSummary, setUploadSummary] = useState<InventoryUploadSummary | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const [selectedResolutions, setSelectedResolutions] = useState<Record<number, string>>({});
   const [isCommitted, setIsCommitted] = useState(false);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      setFile(e.target.files[0]);
+  const selectCsvFile = (picked: File | null) => {
+    setUploadError(null);
+    if (!picked) return;
+    if (!picked.name.toLowerCase().endsWith('.csv') && !picked.type.includes('csv')) {
+      setUploadError('Please select a valid .csv file (e.g., medifind_inventory_template.csv).');
+      return;
     }
+    if (picked.size > 5 * 1024 * 1024) {
+      setUploadError('CSV file exceeds the 5 MB upload limit.');
+      return;
+    }
+    setFile(picked);
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = e.target.files?.[0] || null;
+    e.target.value = '';
+    selectCsvFile(picked);
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragging(false);
+    const picked = e.dataTransfer.files?.[0] || null;
+    selectCsvFile(picked);
   };
 
   const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!file) return;
+    setUploadError(null);
 
     try {
       const summary = await uploadCsv(file);
+      if (!summary || !Array.isArray(summary.rows)) {
+        throw new Error('Server returned an unexpected upload response.');
+      }
       setUploadSummary(summary);
-    } catch {
-      // error handled
+    } catch (err: any) {
+      setUploadError(err?.message || 'Failed to upload or parse CSV file. Please check the file format.');
     }
   };
 
@@ -117,14 +146,33 @@ export const UploadPage: React.FC = () => {
         </div>
       )}
 
+      {uploadError && (
+        <div role="alert" className="p-4 bg-red-50 border border-red-200 text-red-800 rounded-xl flex items-center gap-3 text-sm font-medium">
+          <XCircle className="w-5 h-5 text-red-600 shrink-0" aria-hidden="true" />
+          <span>{uploadError}</span>
+        </div>
+      )}
+
       {/* Upload Box if not uploaded yet */}
       {!uploadSummary && (
-        <form onSubmit={handleUploadSubmit} className="bg-white rounded-2xl border border-slate-200 p-8 shadow-sm space-y-6">
-          <div className="border-2 border-dashed border-emerald-300 rounded-2xl p-8 sm:p-12 text-center bg-emerald-50/20 hover:bg-emerald-50/40 transition-colors">
+        <form onSubmit={handleUploadSubmit} className="bg-white rounded-3xl border border-slate-200 p-8 shadow-card space-y-6">
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDragging(true);
+            }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={handleDrop}
+            className={`border-2 border-dashed rounded-2xl p-8 sm:p-12 text-center transition-colors ${
+              isDragging
+                ? 'border-emerald-600 bg-emerald-50/70'
+                : 'border-emerald-300 bg-emerald-50/20 hover:bg-emerald-50/40'
+            }`}
+          >
             <input
               id="csvUploadInput"
               type="file"
-              accept=".csv"
+              accept=".csv,text/csv,application/vnd.ms-excel"
               onChange={handleFileChange}
               className="sr-only"
             />
@@ -133,7 +181,9 @@ export const UploadPage: React.FC = () => {
               <span className="text-base font-bold text-slate-900">
                 {file ? file.name : t('upload.dropzone')}
               </span>
-              <span className="text-xs text-slate-500 mt-1">Accepts standard .CSV format from POS or Excel</span>
+              <span className="text-xs text-slate-500 mt-1">
+                Drag &amp; drop or click to select a .CSV file (max 5 MB) from POS or Excel
+              </span>
             </label>
           </div>
 

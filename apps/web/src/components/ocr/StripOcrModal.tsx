@@ -54,13 +54,21 @@ interface StripOcrModalProps {
 async function processImageForUpload(
   file: File,
   redactHeaderBand: boolean
-): Promise<{ previewDataUrl: string; base64: string; mimeType: 'image/jpeg' }> {
+): Promise<{
+  previewDataUrl: string;
+  base64: string;
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+}> {
+  if (file.size > 5 * 1024 * 1024) {
+    throw new Error('Image size exceeds 5 MB. Please upload a smaller image.');
+  }
+
   const bitmapUrl = URL.createObjectURL(file);
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();
       el.onload = () => resolve(el);
-      el.onerror = reject;
+      el.onerror = () => reject(new Error('Unsupported image format'));
       el.src = bitmapUrl;
     });
 
@@ -92,6 +100,23 @@ async function processImageForUpload(
     const dataUrl = canvas.toDataURL('image/jpeg', 0.84);
     const base64 = dataUrl.replace(/^data:image\/jpeg;base64,/, '');
     return { previewDataUrl: dataUrl, base64, mimeType: 'image/jpeg' };
+  } catch {
+    // Fallback to direct FileReader base64 for standard JPEG/PNG/WebP when canvas fails
+    const allowed = new Set(['image/jpeg', 'image/png', 'image/webp']);
+    const detectedMime = allowed.has(file.type)
+      ? (file.type as 'image/jpeg' | 'image/png' | 'image/webp')
+      : null;
+    if (!detectedMime) {
+      throw new Error('Please upload a JPG, PNG, or WebP image file.');
+    }
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Failed to read image file'));
+      reader.readAsDataURL(file);
+    });
+    const base64 = dataUrl.replace(/^data:[^;]+;base64,/, '');
+    return { previewDataUrl: dataUrl, base64, mimeType: detectedMime };
   } finally {
     URL.revokeObjectURL(bitmapUrl);
   }
@@ -107,6 +132,7 @@ export const StripOcrModal: React.FC<StripOcrModalProps> = ({ isOpen, onClose })
   const [warnings, setWarnings] = useState<string[]>([]);
   const [overallConfidence, setOverallConfidence] = useState<number>(0);
   const [items, setItems] = useState<ExtractedItemDraft[]>([]);
+  const [isDragging, setIsDragging] = useState<boolean>(false);
 
   if (!isOpen) return null;
 
@@ -152,10 +178,7 @@ export const StripOcrModal: React.FC<StripOcrModalProps> = ({ isOpen, onClose })
     }, 500);
   };
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
+  const processSelectedFile = async (file: File) => {
     setStep('SCANNING');
     setWarnings([]);
 
@@ -184,8 +207,11 @@ export const StripOcrModal: React.FC<StripOcrModalProps> = ({ isOpen, onClose })
         }))
       );
       setStep('CONFIRM');
-    } catch {
-      setWarnings(['Could not analyze image. Please enter medicine name manually or try a clearer photo.']);
+    } catch (err: any) {
+      setWarnings([
+        err?.message ||
+          'Could not analyze image. Please enter medicine name manually or try a clearer JPG/PNG/WebP photo.',
+      ]);
       setOverallConfidence(0);
       setItems([
         {
@@ -205,6 +231,13 @@ export const StripOcrModal: React.FC<StripOcrModalProps> = ({ isOpen, onClose })
       ]);
       setStep('CONFIRM');
     }
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    await processSelectedFile(file);
   };
 
   const updateItemField = (index: number, patch: Partial<ExtractedItemDraft>) => {
@@ -329,26 +362,58 @@ export const StripOcrModal: React.FC<StripOcrModalProps> = ({ isOpen, onClose })
               </label>
             )}
 
-            <div className="border-2 border-dashed border-slate-300 rounded-2xl p-7 text-center hover:border-emerald-500 transition-colors bg-slate-50">
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDragging(true);
+              }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setIsDragging(false);
+                const dropped = e.dataTransfer.files?.[0];
+                if (dropped) {
+                  void processSelectedFile(dropped);
+                }
+              }}
+              className={`border-2 border-dashed rounded-2xl p-7 text-center transition-colors ${
+                isDragging
+                  ? 'border-emerald-600 bg-emerald-50/70'
+                  : 'border-slate-300 hover:border-emerald-500 bg-slate-50'
+              }`}
+            >
               <Upload className="w-8 h-8 text-slate-400 mx-auto mb-3" />
               <p className="text-sm font-semibold text-slate-700 mb-1">
                 {documentKind === 'PRESCRIPTION'
-                  ? 'Upload prescription photo (English / Hindi)'
-                  : 'Upload or capture photo of medicine strip'}
+                  ? 'Drag & drop or upload prescription photo (English / Hindi)'
+                  : 'Drag & drop, upload, or capture photo of medicine strip'}
               </p>
               <p className="text-xs text-slate-500 mb-4">
-                Unclear fields are returned blank for manual verification — never guessed
+                Supports JPG, PNG, WebP (max 5 MB) — unclear fields stay blank for manual verification
               </p>
-              <label className="inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-emerald-600 text-white font-semibold text-xs hover:bg-emerald-700 cursor-pointer min-h-[44px]">
-                Select Image File
-                <input
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  className="hidden"
-                  onChange={handleFileChange}
-                />
-              </label>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <label className="inline-flex items-center gap-1.5 justify-center px-4 py-2.5 rounded-xl bg-emerald-600 text-white font-semibold text-xs hover:bg-emerald-700 cursor-pointer min-h-[44px]">
+                  <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Select Image File</span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/*"
+                    className="sr-only"
+                    onChange={handleFileChange}
+                  />
+                </label>
+                <label className="inline-flex items-center gap-1.5 justify-center px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 font-semibold text-xs hover:bg-slate-100 cursor-pointer min-h-[44px]">
+                  <Camera className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+                  <span>Use Camera</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="sr-only"
+                    onChange={handleFileChange}
+                  />
+                </label>
+              </div>
             </div>
 
             {/* Quick Demo Pre-set Strips */}

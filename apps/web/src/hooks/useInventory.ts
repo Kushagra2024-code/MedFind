@@ -38,121 +38,183 @@ export const useInventory = (pharmacyId?: string) => {
 
   const uploadCsvMutation = useMutation({
     mutationFn: async (file: File): Promise<InventoryUploadSummary> => {
-      const formData = new FormData();
-      formData.append('file', file);
+      const token = apiClient.getToken();
+      const hasRealToken = Boolean(
+        token && !token.startsWith('demo-token-') && !token.startsWith('mock-')
+      );
+      if (pharmacyId && hasRealToken) {
+        try {
+          const formData = new FormData();
+          formData.append('file', file);
 
-      // Call upload endpoint with fallback parser
-      try {
-        return await apiClient.request<InventoryUploadSummary>('/pharmacy/inventory/upload', {
-          method: 'POST',
-          body: formData,
-          headers: {}, // Let browser set boundary for multipart
-        });
-      } catch {
-        // Fallback realistic simulation for UI
-        return {
-          uploadId: `upl-${Date.now()}`,
-          totalRows: 14,
-          matchedCount: 10,
-          ambiguousCount: 3,
-          rejectedCount: 1,
-          rows: [
-            {
-              rowNumber: 1,
-              rawText: 'Dolo 650mg, 15 tabs, 100, 31.00',
-              parsedName: 'Dolo 650',
-              parsedStrength: '650 mg',
-              parsedPrice: 3100,
-              status: 'MATCHED',
-              matchedMedicine: {
-                id: 'med-dolo-650',
-                name: 'Dolo 650 Tablet',
-                genericName: 'Paracetamol 650mg Tablet',
-                manufacturer: 'Micro Labs Ltd',
-                dosageForm: 'Tablet',
-                strength: '650 mg',
-                route: 'Oral',
-                releaseProfile: 'IR',
-                isGeneric: false,
-                isPmbjp: false,
-                mrpPaise: 3350,
-                compositionSummary: 'Paracetamol (650mg)',
-                ingredients: [],
-              },
-            },
-            {
-              rowNumber: 2,
-              rawText: 'Augmentin 625 Duo, 10 tabs, 50, 195.00',
-              parsedName: 'Augmentin 625 Duo',
-              parsedStrength: '625 mg',
-              parsedPrice: 19500,
-              status: 'MATCHED',
-              matchedMedicine: {
-                id: 'med-augmentin-625',
-                name: 'Augmentin 625 Duo Tablet',
-                genericName: 'Amoxicillin 500mg + Potassium Clavulanate 125mg Tablet',
-                manufacturer: 'GSK',
-                dosageForm: 'Tablet',
-                strength: '625 mg',
-                route: 'Oral',
-                releaseProfile: 'IR',
-                isGeneric: false,
-                isPmbjp: false,
-                mrpPaise: 20450,
-                compositionSummary: 'Amoxicillin (500mg) + Clavulanic Acid (125mg)',
-                ingredients: [],
-              },
-            },
-            {
-              rowNumber: 3,
-              rawText: 'Metformin 500, 20 tabs, 20, 22.00',
-              parsedName: 'Metformin 500',
-              parsedStrength: '500 mg',
-              parsedPrice: 2200,
-              status: 'AMBIGUOUS',
-              candidates: [
-                {
-                  id: 'med-glycomet-500',
-                  name: 'Glycomet 500 (Immediate Release)',
-                  genericName: 'Metformin Hydrochloride 500mg',
-                  manufacturer: 'USV Ltd',
-                  dosageForm: 'Tablet',
-                  strength: '500 mg',
-                  route: 'Oral',
-                  releaseProfile: 'IR',
-                  isGeneric: false,
-                  isPmbjp: false,
-                  mrpPaise: 2450,
-                  compositionSummary: 'Metformin (500mg) IR',
-                  ingredients: [],
-                },
-                {
-                  id: 'med-glycomet-500-sr',
-                  name: 'Glycomet 500 SR (Sustained Release)',
-                  genericName: 'Metformin Hydrochloride 500mg SR',
-                  manufacturer: 'USV Ltd',
-                  dosageForm: 'Tablet',
-                  strength: '500 mg',
-                  route: 'Oral',
-                  releaseProfile: 'SR',
-                  isGeneric: false,
-                  isPmbjp: false,
-                  mrpPaise: 3850,
-                  compositionSummary: 'Metformin (500mg) SR',
-                  ingredients: [],
-                },
-              ],
-            },
-            {
-              rowNumber: 4,
-              rawText: 'XYZ Unknown Syrup, 100ml, 10, 50.00',
-              parsedName: 'XYZ Unknown Syrup',
-              status: 'REJECTED',
-              rejectionReason: 'Drug name not recognized in Indian Pharmacopoeia index',
-            },
-          ],
-        };
+          return await apiClient.request<InventoryUploadSummary>(`/uploads/${pharmacyId}/csv`, {
+            method: 'POST',
+            body: formData,
+          });
+        } catch {
+          // Fall through to client-side CSV parsing & live catalog search in demo mode
+        }
       }
+
+      const text = await file.text();
+      const lines = text
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l.length > 0);
+
+      if (lines.length < 2) {
+        throw new Error('CSV file must include a header row and at least one medicine row.');
+      }
+
+      const splitCsvLine = (line: string): string[] => {
+        const result: string[] = [];
+        let current = '';
+        let inQuotes = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') {
+            inQuotes = !inQuotes;
+          } else if (ch === ',' && !inQuotes) {
+            result.push(current.trim());
+            current = '';
+          } else {
+            current += ch;
+          }
+        }
+        result.push(current.trim());
+        return result;
+      };
+
+      const headers = splitCsvLine(lines[0]).map((h) => h.toLowerCase());
+      const findCol = (...candidates: string[]) =>
+        headers.findIndex((h) => candidates.some((c) => h === c || h.includes(c)));
+
+      const nameIdx = findCol('drugname', 'brand_name', 'brand', 'medicinename', 'itemname', 'name');
+      const strengthIdx = findCol('strength', 'dose');
+      const priceIdx = findCol('sellingpricerupees', 'selling_price', 'price', 'rate', 'mrp');
+
+      const resolvedNameIdx = nameIdx >= 0 ? nameIdx : 0;
+      const rows: InventoryUploadSummary['rows'] = [];
+      let matchedCount = 0;
+      let ambiguousCount = 0;
+      let rejectedCount = 0;
+
+      for (let i = 1; i < Math.min(lines.length, 51); i++) {
+        const cols = splitCsvLine(lines[i]);
+        const parsedName = (cols[resolvedNameIdx] || '').trim();
+        const parsedStrength = strengthIdx >= 0 ? (cols[strengthIdx] || '').trim() : undefined;
+        const priceRaw = priceIdx >= 0 ? (cols[priceIdx] || '').trim() : '';
+        const priceNum = priceRaw ? parseFloat(priceRaw) : NaN;
+        const parsedPrice = !isNaN(priceNum) && priceNum > 0 ? Math.round(priceNum * 100) : undefined;
+
+        if (!parsedName) {
+          rejectedCount++;
+          rows.push({
+            rowNumber: i,
+            rawText: lines[i],
+            parsedName: '(Missing Medicine Name)',
+            status: 'REJECTED',
+            rejectionReason: 'Empty medicine name in CSV row',
+          });
+          continue;
+        }
+
+        if (!parsedPrice) {
+          rejectedCount++;
+          rows.push({
+            rowNumber: i,
+            rawText: lines[i],
+            parsedName,
+            parsedStrength,
+            status: 'REJECTED',
+            rejectionReason: 'Invalid or missing positive selling price',
+          });
+          continue;
+        }
+
+        let catalogItems: any[] = [];
+        try {
+          const res = await apiClient.get<{ items?: any[]; medicines?: any[] }>(
+            `/medicines/search?q=${encodeURIComponent(parsedName)}`
+          );
+          catalogItems = res.items || res.medicines || [];
+        } catch {
+          catalogItems = [];
+        }
+
+        if (catalogItems.length === 1 || (catalogItems.length > 0 && (catalogItems[0].brandName || catalogItems[0].name || '').toLowerCase() === parsedName.toLowerCase())) {
+          matchedCount++;
+          const m = catalogItems[0];
+          rows.push({
+            rowNumber: i,
+            rawText: lines[i],
+            parsedName,
+            parsedStrength,
+            parsedPrice,
+            status: 'MATCHED',
+            matchedMedicine: {
+              id: m.id,
+              name: m.brandName || m.name,
+              genericName: m.compositionSummary || m.genericName || 'Verified Generic',
+              manufacturer: m.manufacturerName || m.manufacturer || 'Verified Manufacturer',
+              dosageForm: m.dosageFormName || m.dosageForm || 'Tablet',
+              strength: parsedStrength || '',
+              route: m.route || 'ORAL',
+              releaseProfile: m.releaseProfile || 'IR',
+              isGeneric: Boolean(m.isGeneric),
+              isPmbjp: Boolean(m.isPmbjp || m.pmbjpDrugCode),
+              mrpPaise: m.mrpPaise || parsedPrice,
+              compositionSummary: m.compositionSummary || '',
+              ingredients: [],
+            },
+          });
+        } else if (catalogItems.length > 1) {
+          ambiguousCount++;
+          rows.push({
+            rowNumber: i,
+            rawText: lines[i],
+            parsedName,
+            parsedStrength,
+            parsedPrice,
+            status: 'AMBIGUOUS',
+            candidates: catalogItems.slice(0, 3).map((m) => ({
+              id: m.id,
+              name: m.brandName || m.name,
+              genericName: m.compositionSummary || m.genericName || '',
+              manufacturer: m.manufacturerName || m.manufacturer || '',
+              dosageForm: m.dosageFormName || m.dosageForm || 'Tablet',
+              strength: parsedStrength || '',
+              route: m.route || 'ORAL',
+              releaseProfile: m.releaseProfile || 'IR',
+              isGeneric: Boolean(m.isGeneric),
+              isPmbjp: Boolean(m.isPmbjp || m.pmbjpDrugCode),
+              mrpPaise: m.mrpPaise || parsedPrice,
+              compositionSummary: m.compositionSummary || '',
+              ingredients: [],
+            })),
+          });
+        } else {
+          rejectedCount++;
+          rows.push({
+            rowNumber: i,
+            rawText: lines[i],
+            parsedName,
+            parsedStrength,
+            parsedPrice,
+            status: 'REJECTED',
+            rejectionReason: `No catalog match found for "${parsedName}"`,
+          });
+        }
+      }
+
+      return {
+        uploadId: `upl-${Date.now()}`,
+        totalRows: rows.length,
+        matchedCount,
+        ambiguousCount,
+        rejectedCount,
+        rows,
+      };
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['pharmacy-inventory'] });
