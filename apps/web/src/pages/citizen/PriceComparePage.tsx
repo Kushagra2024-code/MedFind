@@ -83,22 +83,32 @@ export const PriceComparePage: React.FC = () => {
   const [selectedRow, setSelectedRow] = useState<ComparisonRow | null>(COMPARISON_DATA[0]);
 
   return (
-    <main id="main-content" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-black text-slate-900">
-          {t('comparePage.title')}
-        </h1>
-        <p className="text-sm text-slate-500 mt-1 max-w-3xl leading-relaxed">
-          {t('comparePage.subtitle')}
-        </p>
+    <main id="main-content" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+      {/* Header Banner */}
+      <div className="bg-medical-hero rounded-3xl p-6 sm:p-8 text-white shadow-elevated flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-emerald-100 text-xs font-semibold mb-2.5">
+            <TrendingDown className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
+            <span>NPPA Ceiling &amp; Jan Aushadhi Rate Index</span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+            {t('comparePage.title')}
+          </h1>
+          <p className="text-sm text-emerald-100/90 mt-1 max-w-3xl leading-relaxed">
+            {t('comparePage.subtitle')}
+          </p>
+        </div>
+        <div className="px-4 py-3 rounded-2xl bg-white/10 border border-white/15 backdrop-blur-sm text-center shrink-0">
+          <span className="block text-2xl font-extrabold text-emerald-300 leading-none">78%</span>
+          <span className="text-[11px] text-emerald-100 font-semibold mt-1 block">Avg PMBJP Savings</span>
+        </div>
       </div>
 
       {/* Mandatory Clinical Notice */}
       <ClinicalNotice />
 
       {/* Comparison Table */}
-      <section className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <section className="bg-white rounded-3xl border border-slate-200/90 shadow-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <caption className="sr-only">Comprehensive Medicine Price Comparison across brands, generics, and PMBJP</caption>

@@ -72,7 +72,7 @@ export const MedicineDetailPage: React.FC = () => {
       </div>
 
       {/* Main Medicine Card */}
-      <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-6">
+      <section className="bg-white rounded-3xl border border-slate-200/90 shadow-card p-6 sm:p-8 space-y-6 border-t-4 border-t-emerald-600">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
           <div className="space-y-2">
             <div className="flex items-center gap-2 flex-wrap">

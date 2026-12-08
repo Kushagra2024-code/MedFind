@@ -106,8 +106,7 @@ export const RegisterPage: React.FC = () => {
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 min-h-[44px] bg-white"
             >
               <option value="CITIZEN">Citizen / Patient</option>
-              <option value="PHARMACY_OWNER">Pharmacy Owner / Staff</option>
-              <option value="CLINICAL_REVIEWER">Clinical Reviewer (Pharmacist)</option>
+              <option value="PHARMACY_OWNER">Pharmacy Owner</option>
             </select>
           </div>
 

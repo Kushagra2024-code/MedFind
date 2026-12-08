@@ -243,15 +243,15 @@ export const AffordabilityCalculatorPage: React.FC = () => {
   return (
     <main id="main-content" className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-8">
       {/* Top Banner */}
-      <div className="bg-gradient-to-r from-teal-800 to-emerald-900 rounded-3xl p-6 sm:p-10 text-white shadow-md mb-8">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-700/60 border border-emerald-500/40 text-emerald-200 text-xs font-semibold uppercase tracking-wider mb-3">
-          <Sparkles className="w-3.5 h-3.5" />
+      <div className="bg-medical-hero rounded-3xl p-6 sm:p-10 text-white shadow-elevated mb-8">
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-emerald-100 text-xs font-semibold uppercase tracking-wider mb-3">
+          <Sparkles className="w-3.5 h-3.5 text-emerald-300" />
           {t('calculator.badge', 'Smart Medicine Basket Optimizer')}
         </div>
         <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight mb-3">
           Smart Medicine Basket Optimizer
         </h1>
-        <p className="text-emerald-100 max-w-3xl text-sm sm:text-base leading-relaxed">
+        <p className="text-emerald-100/90 max-w-3xl text-sm sm:text-base leading-relaxed">
           Optimize your full monthly prescription across clinically eligible alternatives, real-time PostGIS pharmacy stock, and official PMBJP / NPPA pricing — balancing lowest ₹ total cost with minimal store stops.
         </p>
       </div>
@@ -260,7 +260,7 @@ export const AffordabilityCalculatorPage: React.FC = () => {
         {/* Left Column: Basket Builder & Optimization Results */}
         <div className="lg:col-span-8 space-y-6">
           {/* Add Medicine Card */}
-          <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
+          <div className="bg-white border border-slate-200/90 rounded-3xl p-6 shadow-card space-y-4">
             <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
               <Plus className="w-5 h-5 text-emerald-600" />
               Add Medicines to Prescription Basket
@@ -724,10 +724,42 @@ export const AffordabilityCalculatorPage: React.FC = () => {
 
         {/* Right Column: Comparative Summary */}
         <div className="lg:col-span-4 space-y-6">
-          <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm sticky top-24 space-y-6">
-            <h2 className="text-base font-bold text-slate-900 pb-3 border-b border-slate-100">
-              Optimized Basket Summary
-            </h2>
+          <div className="bg-white border border-slate-200/90 rounded-3xl p-6 shadow-card sticky top-24 space-y-5">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h2 className="text-base font-extrabold text-slate-900">
+                Optimized Basket Summary
+              </h2>
+              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                {result?.summary.savingsPercentage ?? 0}% Saved
+              </span>
+            </div>
+
+            {/* Visual Cost Comparison Progress Bar */}
+            <div className="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/80 space-y-2.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-600">Branded MRP vs Generic Plan</span>
+                <span className="font-bold text-emerald-700">
+                  {result?.summary.savingsPercentage ?? 0}% lower
+                </span>
+              </div>
+              <div className="space-y-1.5">
+                <div className="h-2.5 w-full rounded-full bg-slate-200 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-600 transition-all duration-500"
+                    style={{
+                      width: `${Math.max(
+                        10,
+                        Math.min(100, 100 - (result?.summary.savingsPercentage ?? 0))
+                      )}%`,
+                    }}
+                  />
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
+                  <span>Optimized Cost</span>
+                  <span>Branded Baseline (100%)</span>
+                </div>
+              </div>
+            </div>
 
             <div className="space-y-3">
               {/* 1. Branded MRP */}
@@ -736,7 +768,7 @@ export const AffordabilityCalculatorPage: React.FC = () => {
                   <span className="text-xs font-semibold text-slate-600">
                     Current Branded MRP
                   </span>
-                  <span className="text-xs font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-700">
+                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">
                     Baseline
                   </span>
                 </div>
@@ -747,13 +779,13 @@ export const AffordabilityCalculatorPage: React.FC = () => {
               </div>
 
               {/* 2. Optimized Basket Cost */}
-              <div className="p-4 rounded-2xl bg-emerald-50 border-2 border-emerald-500 shadow-sm ring-2 ring-emerald-500/10">
+              <div className="p-4 rounded-2xl bg-emerald-50/90 border-2 border-emerald-500 shadow-sm ring-4 ring-emerald-500/10">
                 <div className="flex items-center justify-between mb-1">
                   <span className="text-xs font-bold text-emerald-950 flex items-center gap-1">
                     <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
                     Optimized Plan ({result?.summary.stopsCount ?? 0} stops)
                   </span>
-                  <span className="text-xs font-bold px-2 py-0.5 rounded bg-emerald-600 text-white">
+                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-600 text-white">
                     {result?.summary.savingsPercentage ?? 0}% off
                   </span>
                 </div>
@@ -765,14 +797,14 @@ export const AffordabilityCalculatorPage: React.FC = () => {
             </div>
 
             {/* Savings Highlight */}
-            <div className="bg-gradient-to-br from-emerald-600 to-teal-700 rounded-2xl p-5 text-white">
-              <div className="flex items-center gap-1.5 text-emerald-100 text-xs font-semibold mb-1">
+            <div className="bg-medical-hero rounded-2xl p-5 text-white shadow-md">
+              <div className="flex items-center gap-1.5 text-emerald-200 text-xs font-semibold mb-1">
                 <TrendingDown className="w-4 h-4" /> Realized Monthly Savings
               </div>
               <div className="text-3xl font-extrabold tracking-tight mb-2">
                 <PriceCell paise={result?.summary.monthlySavingsPaise ?? 0} />
               </div>
-              <div className="text-xs text-emerald-100 border-t border-emerald-500/40 pt-2 flex items-center justify-between">
+              <div className="text-xs text-emerald-100 border-t border-white/15 pt-2.5 flex items-center justify-between">
                 <span>Annualized Family Savings:</span>
                 <span className="font-bold text-white">
                   <PriceCell paise={result?.summary.annualSavingsPaise ?? 0} /> / yr
@@ -780,18 +812,18 @@ export const AffordabilityCalculatorPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="text-xs text-slate-500 space-y-1 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+            <div className="text-xs text-slate-500 space-y-1.5 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
               <div className="flex justify-between">
                 <span>Mode:</span>
-                <strong className="text-slate-700">{mode.replace('_', ' ')}</strong>
+                <strong className="text-slate-800">{mode.replace('_', ' ')}</strong>
               </div>
               <div className="flex justify-between">
                 <span>Nearby Radius:</span>
-                <strong className="text-slate-700">{radiusKm} km</strong>
+                <strong className="text-slate-800">{radiusKm} km</strong>
               </div>
               <div className="flex justify-between">
                 <span>Stock Coverage:</span>
-                <strong className="text-slate-700">
+                <strong className="text-slate-800">
                   {result?.summary.coveredItemsCount ?? 0} / {result?.summary.totalItemsCount ?? 0} items
                 </strong>
               </div>

@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { Pharmacy } from '../../types';
 import { FreshnessBadge } from '../ui/FreshnessBadge';
@@ -62,17 +62,30 @@ export const NearbyMap: React.FC<NearbyMapProps> = ({
   const mapCenter = selectedPharmacy ? [selectedPharmacy.lat, selectedPharmacy.lng] as [number, number] : center;
 
   return (
-    <div className="w-full h-full min-h-[400px] rounded-2xl overflow-hidden border border-slate-200 shadow-sm relative z-10">
+    <div className="w-full h-full min-h-[450px] rounded-3xl overflow-hidden border border-slate-200/90 shadow-card relative z-10 bg-white">
       <MapContainer
         center={mapCenter}
         zoom={13}
         scrollWheelZoom={true}
-        style={{ height: '100%', width: '100%', minHeight: '400px' }}
+        style={{ height: '100%', width: '100%', minHeight: '450px' }}
       >
         <MapRecenter lat={mapCenter[0]} lng={mapCenter[1]} />
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        />
+
+        {/* PostGIS spatial search radius ring */}
+        <Circle
+          center={center}
+          radius={5000}
+          pathOptions={{
+            color: '#059669',
+            weight: 1.5,
+            opacity: 0.55,
+            fillColor: '#10b981',
+            fillOpacity: 0.08,
+          }}
         />
 
         {/* User location marker */}

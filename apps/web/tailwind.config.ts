@@ -4,6 +4,9 @@ export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
+      fontFamily: {
+        sans: ['"Plus Jakarta Sans"', 'Inter', 'system-ui', '-apple-system', 'sans-serif'],
+      },
       colors: {
         brand: {
           50: '#ecfdf5',
@@ -32,6 +35,10 @@ export default {
           blueBg: '#eff6ff',
           blueBorder: '#bfdbfe',
         },
+      },
+      boxShadow: {
+        card: '0 1px 3px rgba(6, 78, 59, 0.05), 0 8px 24px -6px rgba(6, 78, 59, 0.06)',
+        elevated: '0 12px 32px -8px rgba(4, 62, 54, 0.14), 0 2px 6px rgba(4, 62, 54, 0.05)',
       },
       minHeight: {
         touch: '44px',

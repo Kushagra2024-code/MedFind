@@ -143,7 +143,7 @@ export const AiAssistantDrawer: React.FC = () => {
       {/* Floating Trigger Button */}
       <button
         onClick={() => setIsOpen(true)}
-        className="fixed bottom-6 right-6 z-40 flex items-center gap-2 px-4 py-3 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white shadow-xl transition-all hover:scale-105 min-h-[44px]"
+        className="fixed bottom-6 right-6 z-40 flex items-center gap-2 px-4 py-3 rounded-full bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white shadow-elevated transition-all hover:scale-105 min-h-[44px] border border-white/20"
         aria-label="Open MediFind AI Assistant"
       >
         <Sparkles className="w-5 h-5 text-amber-300" />
@@ -156,19 +156,19 @@ export const AiAssistantDrawer: React.FC = () => {
           role="dialog"
           aria-modal="true"
           aria-labelledby="ai-chat-title"
-          className="fixed bottom-6 right-6 z-50 w-[92vw] sm:w-[430px] h-[600px] bg-white rounded-3xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-8 duration-200"
+          className="fixed bottom-6 right-6 z-50 w-[92vw] sm:w-[430px] h-[600px] bg-white rounded-3xl border border-slate-200/90 shadow-elevated flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-8 duration-200"
         >
           {/* Header */}
-          <div className="bg-slate-900 text-white p-4 flex items-center justify-between">
+          <div className="bg-medical-hero text-white p-4 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-emerald-600 flex items-center justify-center text-white">
+              <div className="w-9 h-9 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center text-white">
                 <Bot className="w-5 h-5" />
               </div>
               <div>
                 <h3 id="ai-chat-title" className="text-sm font-bold flex items-center gap-1.5">
                   MediFind Assistant <Sparkles className="w-3.5 h-3.5 text-amber-300" />
                 </h3>
-                <span className="text-[10px] text-emerald-300 font-medium">
+                <span className="text-[10px] text-emerald-200 font-medium">
                   Live DB Function Calling • Decisions Guarded
                 </span>
               </div>

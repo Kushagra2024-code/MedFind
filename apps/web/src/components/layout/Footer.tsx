@@ -5,23 +5,28 @@ export const Footer: React.FC = () => {
 
 
   return (
-    <footer className="bg-slate-900 text-slate-300 border-t border-slate-800 mt-auto">
+    <footer className="bg-gradient-to-b from-[#042421] to-slate-950 text-slate-300 border-t border-emerald-900/40 mt-auto">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
           {/* Brand info */}
           <div className="md:col-span-2 space-y-3">
-            <div className="flex items-center gap-2">
-              <span className="text-xl font-bold tracking-tight text-white">
+            <div className="flex items-center gap-2.5">
+              <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-white shadow-sm">
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6V3z" fill="currentColor" />
+                </svg>
+              </div>
+              <span className="text-xl font-extrabold tracking-tight text-white">
                 Medi<span className="text-emerald-400">Find</span>
               </span>
-              <span className="text-xs px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800">
+              <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">
                 PWA / Open Health
               </span>
             </div>
-            <p className="text-sm text-slate-400 max-w-md leading-relaxed">
+            <p className="text-sm text-slate-300/80 max-w-md leading-relaxed">
               MediFind provides transparent, deterministic medicine equivalence mapping and real-time pharmacy availability, empowering Indian citizens to make safe and economical healthcare decisions.
             </p>
-            <div className="flex items-center gap-2 text-xs text-slate-400 pt-1">
+            <div className="flex items-center gap-2 text-xs text-emerald-300/90 pt-1 font-medium">
               <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
               <span>Strict 7-Parameter Deterministic Clinical Equivalence Engine</span>
             </div>

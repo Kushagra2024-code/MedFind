@@ -44,9 +44,9 @@ export const SchemesPage: React.FC = () => {
   return (
     <main id="main-content" className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-8">
       {/* Page Title & Mission Banner */}
-      <div className="bg-gradient-to-r from-emerald-800 to-teal-900 rounded-3xl p-6 sm:p-10 text-white shadow-md mb-8">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-700/60 border border-emerald-500/40 text-emerald-200 text-xs font-semibold uppercase tracking-wider mb-3">
-          <ShieldCheck className="w-3.5 h-3.5" />
+      <div className="bg-medical-hero rounded-3xl p-6 sm:p-10 text-white shadow-elevated mb-8">
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-emerald-100 text-xs font-semibold uppercase tracking-wider mb-3">
+          <ShieldCheck className="w-3.5 h-3.5 text-emerald-300" />
           {t('schemes.verifiedBadge', 'Official Government Welfare Hub')}
         </div>
         <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight mb-3">
@@ -54,7 +54,7 @@ export const SchemesPage: React.FC = () => {
             ? 'सार्वजनिक स्वास्थ्य एवं सस्ती दवा योजनाएं'
             : 'Government Schemes & Affordable Medicine Hub'}
         </h1>
-        <p className="text-emerald-100 max-w-2xl text-sm sm:text-base leading-relaxed">
+        <p className="text-emerald-100/90 max-w-2xl text-sm sm:text-base leading-relaxed">
           {currentLang === 'hi'
             ? 'भारत सरकार और राज्य सरकारों द्वारा नागरिकों को गुणवत्तापूर्ण जेनेरिक दवाएं और कैशलेस अस्पताल उपचार प्रदान करने वाली आधिकारिक योजनाएं।'
             : 'Verified national and state healthcare programs ensuring high-quality generic medicines and cashless hospital treatment for every citizen.'}

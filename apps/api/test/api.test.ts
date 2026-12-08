@@ -135,6 +135,59 @@ describe('MediFind Express REST API Endpoints', () => {
       expect(json).not.toContain('password');
       expect(json).not.toContain('postgresql://');
     });
+
+    it('POST /api/auth/register blocks ADMIN and CLINICAL_REVIEWER privilege escalation (400)', async () => {
+      for (const forbiddenRole of ['ADMIN', 'CLINICAL_REVIEWER']) {
+        const res = await request(app).post('/api/auth/register').send({
+          email: `escalate-${forbiddenRole.toLowerCase()}@example.com`,
+          password: 'StrongPassword123!',
+          fullName: 'Privilege Test',
+          role: forbiddenRole,
+        });
+        expect(res.status).toBe(400);
+      }
+    });
+
+    it('GET /api/admin/audit-logs and /api/reviews/tasks block unauthenticated and CITIZEN access (401/403)', async () => {
+      const unauthAdmin = await request(app).get('/api/admin/audit-logs');
+      expect(unauthAdmin.status).toBe(401);
+
+      const unauthReview = await request(app).get('/api/reviews/tasks');
+      expect(unauthReview.status).toBe(401);
+
+      const citizenToken = (await import('jsonwebtoken')).default.sign(
+        {
+          userId: '11111111-1111-1111-1111-111111111111',
+          email: 'testcitizen@example.com',
+          role: 'CITIZEN',
+          language: 'en',
+        },
+        (await import('@medifind/config')).env.JWT_ACCESS_SECRET,
+        { expiresIn: '15m' }
+      );
+
+      const citizenAdmin = await request(app)
+        .get('/api/admin/audit-logs')
+        .set('Authorization', `Bearer ${citizenToken}`);
+      expect(citizenAdmin.status).toBe(403);
+
+      const citizenReview = await request(app)
+        .get('/api/reviews/tasks')
+        .set('Authorization', `Bearer ${citizenToken}`);
+      expect(citizenReview.status).toBe(403);
+    });
+
+    it('GET /api/medicines/:id/alternatives never returns Tier C substitutes', async () => {
+      const res = await request(app).get(
+        '/api/medicines/00000000-0000-0000-0000-000000000001/alternatives'
+      );
+      expect(res.status).toBe(200);
+      expect(Array.isArray(res.body.alternatives)).toBe(true);
+      expect(res.body.alternatives.length).toBeGreaterThan(0);
+      for (const alt of res.body.alternatives) {
+        expect(['A', 'B']).toContain(alt.tier);
+      }
+    });
   });
 
   describe('Smart Medicine Basket Optimizer', () => {

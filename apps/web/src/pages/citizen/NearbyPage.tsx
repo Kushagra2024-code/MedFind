@@ -51,28 +51,47 @@ export const NearbyPage: React.FC = () => {
     ? [userLocation.lat, userLocation.lng]
     : [26.8467, 80.9462];
 
+  const pmbjpCount = filteredPharmacies.filter((p) => p.isPmbjp).length;
+
   return (
     <main id="main-content" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900">
-            {t('nearbyPage.title')}
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            {t('nearbyPage.subtitle')}
-          </p>
+      {/* Header Banner */}
+      <div className="bg-medical-hero rounded-3xl p-6 sm:p-8 text-white shadow-elevated space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-emerald-100 text-xs font-semibold mb-2.5">
+              <Navigation className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
+              <span>PostGIS Spatial Locator • Live Freshness Badges</span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+              {t('nearbyPage.title')}
+            </h1>
+            <p className="text-sm text-emerald-100/90 mt-1">
+              {t('nearbyPage.subtitle')}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="px-3.5 py-2 rounded-2xl bg-white/10 border border-white/15 backdrop-blur-sm text-center">
+              <span className="block text-lg font-extrabold text-white leading-none">{filteredPharmacies.length}</span>
+              <span className="text-[11px] text-emerald-100 font-medium">Stores Found</span>
+            </div>
+            <div className="px-3.5 py-2 rounded-2xl bg-white/10 border border-white/15 backdrop-blur-sm text-center">
+              <span className="block text-lg font-extrabold text-emerald-300 leading-none">{pmbjpCount}</span>
+              <span className="text-[11px] text-emerald-100 font-medium">PMBJP Kendras</span>
+            </div>
+          </div>
         </div>
 
         {/* Filter Pills */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/15">
           <button
             type="button"
             onClick={() => setPmbjpOnly(!pmbjpOnly)}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border min-h-[44px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border min-h-[40px] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 ${
               pmbjpOnly
-                ? 'bg-emerald-600 text-white border-emerald-600'
-                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                ? 'bg-white text-emerald-950 border-white shadow-sm'
+                : 'bg-white/10 text-white border-white/20 hover:bg-white/20'
             }`}
           >
             <Building className="w-4 h-4" aria-hidden="true" />
@@ -82,10 +101,10 @@ export const NearbyPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setInStockOnly(!inStockOnly)}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border min-h-[44px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border min-h-[40px] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 ${
               inStockOnly
-                ? 'bg-emerald-600 text-white border-emerald-600'
-                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                ? 'bg-white text-emerald-950 border-white shadow-sm'
+                : 'bg-white/10 text-white border-white/20 hover:bg-white/20'
             }`}
           >
             <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
@@ -95,10 +114,10 @@ export const NearbyPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setVerifiedOnly(!verifiedOnly)}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border min-h-[44px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border min-h-[40px] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 ${
               verifiedOnly
-                ? 'bg-emerald-600 text-white border-emerald-600'
-                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                ? 'bg-white text-emerald-950 border-white shadow-sm'
+                : 'bg-white/10 text-white border-white/20 hover:bg-white/20'
             }`}
           >
             <span>{t('nearbyPage.filterVerifiedOnly')}</span>
@@ -107,10 +126,10 @@ export const NearbyPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsMissingModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 min-h-[44px] transition-colors sm:ml-auto"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-400 hover:bg-amber-300 text-slate-950 min-h-[40px] transition-colors sm:ml-auto shadow-sm"
             title="Broadcast missing medicine demand alert to local pharmacies"
           >
-            <Radio className="w-3.5 h-3.5 text-amber-700 animate-pulse" />
+            <Radio className="w-3.5 h-3.5 text-slate-900 animate-pulse" />
             <span>Missing Stock? Broadcast Alert</span>
           </button>
         </div>

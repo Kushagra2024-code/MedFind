@@ -70,28 +70,28 @@ export const DashboardPage: React.FC = () => {
   return (
     <main id="main-content" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       {/* Top Banner with Verification Status */}
-      <section className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-900">
+      <section className="bg-medical-hero rounded-3xl p-6 sm:p-8 text-white shadow-elevated flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
               {t('pharmacy.dashboardTitle')}
             </h1>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-white/15 text-emerald-200 border border-white/20">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
               <span>{t('pharmacy.verified')}</span>
             </span>
           </div>
-          <p className="text-sm text-slate-500">
-            Store ID: <span className="font-mono text-slate-700">{user?.pharmacyId || 'pharm-sanjeevani-01'}</span> • Live stock and pricing updates reflect immediately in citizen searches.
+          <p className="text-sm text-emerald-100/90">
+            Store ID: <span className="font-mono text-white font-semibold">{user?.pharmacyId || 'pharm-sanjeevani-01'}</span> • Live stock and pricing updates reflect immediately in citizen searches.
           </p>
         </div>
 
         <div>
           <Link
             to="/pharmacy/upload"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow transition-colors min-h-[44px] min-w-[44px]"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white text-emerald-950 hover:bg-emerald-50 font-bold text-sm shadow-sm transition-colors min-h-[44px] min-w-[44px]"
           >
-            <Upload className="w-4 h-4" aria-hidden="true" />
+            <Upload className="w-4 h-4 text-emerald-700" aria-hidden="true" />
             <span>{t('pharmacy.uploadCsv')}</span>
           </Link>
         </div>

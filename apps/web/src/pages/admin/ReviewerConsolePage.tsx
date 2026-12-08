@@ -48,16 +48,16 @@ export const ReviewerConsolePage: React.FC = () => {
   return (
     <main id="main-content" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       {/* Header */}
-      <div>
-        <div className="flex items-center gap-2">
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900">
+      <div className="bg-medical-hero rounded-3xl p-6 sm:p-8 text-white shadow-elevated">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
             {t('reviewer.title')}
           </h1>
-          <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+          <span className="px-3 py-1 rounded-full text-xs font-bold bg-white/15 text-emerald-200 border border-white/20">
             Licensed Pharmacist Gateway
           </span>
         </div>
-        <p className="text-sm text-slate-500 mt-1 max-w-3xl leading-relaxed">
+        <p className="text-sm text-emerald-100/90 mt-1.5 max-w-3xl leading-relaxed">
           {t('reviewer.subtitle')}
         </p>
       </div>

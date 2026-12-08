@@ -201,13 +201,7 @@ export const RegisterSchema = z.object({
   password: z.string().min(8, 'Password must be at least 8 characters'),
   fullName: z.string().min(1, 'Full name is required'),
   role: z
-    .enum([
-      UserRole.CITIZEN,
-      UserRole.PHARMACY_OWNER,
-      UserRole.PHARMACY_STAFF,
-      UserRole.CLINICAL_REVIEWER,
-      UserRole.ADMIN,
-    ])
+    .enum([UserRole.CITIZEN, UserRole.PHARMACY_OWNER])
     .default(UserRole.CITIZEN),
   language: z.string().default('en'),
 });

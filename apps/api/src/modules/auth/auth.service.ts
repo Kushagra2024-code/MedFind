@@ -143,8 +143,8 @@ export class AuthService {
     let name: string;
     let googleSub: string;
 
-    // In automated testing or explicit mock prefix, allow simulated payload
-    if (process.env.NODE_ENV === 'test' || idToken.startsWith('mock-google-')) {
+    // Only allow simulated JWT decode in automated Vitest test environment
+    if (process.env.NODE_ENV === 'test') {
       try {
         const decoded = jwt.decode(idToken) as any;
         if (!decoded || !decoded.sub || !decoded.email) {
