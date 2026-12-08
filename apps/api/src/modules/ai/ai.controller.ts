@@ -21,6 +21,32 @@ const explainRequestSchema = z.object({
   savingsPaise: z.number().nullable().optional(),
   savingsPercentage: z.number().nullable().optional(),
   isGeneric: z.boolean().optional(),
+  language: z.enum(['en', 'hi']).default('en'),
+});
+
+const extractPrescriptionSchema = z.object({
+  imageBase64: z.string().min(20).max(6 * 1024 * 1024),
+  mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp']).default('image/jpeg'),
+  documentKind: z.enum(['STRIP', 'PRESCRIPTION']).default('STRIP'),
+});
+
+const chatRequestSchema = z.object({
+  message: z.string().min(1),
+  history: z
+    .array(
+      z.object({
+        role: z.enum(['user', 'assistant']),
+        content: z.string(),
+      })
+    )
+    .optional(),
+  context: z
+    .object({
+      lat: z.number().min(-90).max(90).optional(),
+      lng: z.number().min(-180).max(180).optional(),
+      language: z.enum(['en', 'hi']).optional(),
+    })
+    .optional(),
 });
 
 export class AiController {
@@ -58,14 +84,38 @@ export class AiController {
     }
   }
 
+  async extractPrescription(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const parsed = extractPrescriptionSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error: 'Invalid image extraction request',
+          issues: parsed.error.errors.map((e) => ({
+            path: e.path.join('.'),
+            message: e.message,
+          })),
+        });
+        return;
+      }
+      const result = await aiService.extractPrescription(parsed.data);
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+
   async chat(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { message, history } = req.body;
-      if (!message || typeof message !== 'string') {
+      const parsed = chatRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
         res.status(400).json({ error: 'Message string is required in request body.' });
         return;
       }
-      const response = await aiService.chat(message, history);
+      const response = await aiService.chat(
+        parsed.data.message,
+        parsed.data.history || [],
+        parsed.data.context
+      );
       res.json(response);
     } catch (err) {
       next(err);

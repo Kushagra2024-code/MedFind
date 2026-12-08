@@ -30,7 +30,7 @@ app.use(
   })
 );
 app.use(cookieParser());
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '5mb' }));
 
 // Rate Limiting (100 requests per 15 mins for standard endpoints)
 const globalLimiter = rateLimit({

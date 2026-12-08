@@ -17,7 +17,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@google/generative-ai": "^0.21.0",
+    "@google/genai": "^3.8.0",
     "@medifind/config": "workspace:*",
     "@medifind/shared": "workspace:*",
     "zod": "^3.23.8"

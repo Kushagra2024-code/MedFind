@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   Plus,
@@ -26,6 +27,15 @@ import { FreshnessBadge } from '../../components/ui/FreshnessBadge';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { ReservationModal } from '../../components/reservation/ReservationModal';
 import { MissingMedicineModal } from '../../components/citizen/MissingMedicineModal';
+
+interface PrefillBasketItem {
+  medicineId: string;
+  brandName: string;
+  genericLabel: string;
+  mrpPaise: number;
+  packSize: number;
+  monthlyUnits?: number;
+}
 
 const QUICK_PRESETS: Array<Omit<BasketLineDraft, 'dosePerDay' | 'daysPerMonth' | 'monthlyUnits'>> = [
   {
@@ -76,24 +86,63 @@ const STRATEGY_OPTIONS: Array<{ value: BasketOptimizeMode; label: string; hint: 
   },
 ];
 
+function mergePrefillIntoBasket(
+  base: BasketLineDraft[],
+  prefill?: PrefillBasketItem[]
+): BasketLineDraft[] {
+  if (!prefill || prefill.length === 0) return base;
+  const merged: BasketLineDraft[] = [];
+  const seen = new Set<string>();
+  for (const item of prefill) {
+    if (!item.medicineId || seen.has(item.medicineId)) continue;
+    seen.add(item.medicineId);
+    const units = Math.max(1, item.monthlyUnits ?? 30);
+    merged.push({
+      medicineId: item.medicineId,
+      brandName: item.brandName,
+      genericLabel: item.genericLabel,
+      mrpPaise: item.mrpPaise,
+      packSize: item.packSize > 0 ? item.packSize : 10,
+      dosePerDay: 1,
+      daysPerMonth: units,
+      monthlyUnits: units,
+    });
+  }
+  for (const existing of base) {
+    if (!seen.has(existing.medicineId)) {
+      seen.add(existing.medicineId);
+      merged.push(existing);
+    }
+  }
+  return merged;
+}
+
 export const AffordabilityCalculatorPage: React.FC = () => {
   const { t } = useTranslation();
+  const location = useLocation();
+  const prefillItems = (location.state as { prefillItems?: PrefillBasketItem[] } | null)?.prefillItems;
+  const lastPrefillRef = useRef<PrefillBasketItem[] | undefined>(prefillItems);
 
-  // Default chronic care basket using real seeded catalog IDs
-  const [basket, setBasket] = useState<BasketLineDraft[]>([
-    {
-      ...QUICK_PRESETS[0],
-      dosePerDay: 2,
-      daysPerMonth: 30,
-      monthlyUnits: 60,
-    },
-    {
-      ...QUICK_PRESETS[1],
-      dosePerDay: 2,
-      daysPerMonth: 30,
-      monthlyUnits: 60,
-    },
-  ]);
+  // Default chronic care basket using real seeded catalog IDs, merged with any prefilled items
+  const [basket, setBasket] = useState<BasketLineDraft[]>(() =>
+    mergePrefillIntoBasket(
+      [
+        {
+          ...QUICK_PRESETS[0],
+          dosePerDay: 2,
+          daysPerMonth: 30,
+          monthlyUnits: 60,
+        },
+        {
+          ...QUICK_PRESETS[1],
+          dosePerDay: 2,
+          daysPerMonth: 30,
+          monthlyUnits: 60,
+        },
+      ],
+      prefillItems
+    )
+  );
 
   const [searchQuery, setSearchQuery] = useState('');
   const [dosePerDay, setDosePerDay] = useState<number>(1);
@@ -135,10 +184,20 @@ export const AffordabilityCalculatorPage: React.FC = () => {
   };
 
   useEffect(() => {
-    runOptimization();
-    // Run initial optimization once on page mount for the default basket
+    runOptimization(basket);
+    // Run initial optimization once on page mount for the initial/prefilled basket
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (prefillItems && prefillItems.length > 0 && prefillItems !== lastPrefillRef.current) {
+      lastPrefillRef.current = prefillItems;
+      const updated = mergePrefillIntoBasket(basket, prefillItems);
+      setBasket(updated);
+      runOptimization(updated);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefillItems]);
 
   const addDraftToBasket = (
     med: Omit<BasketLineDraft, 'dosePerDay' | 'daysPerMonth' | 'monthlyUnits'>

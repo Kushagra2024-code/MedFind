@@ -82,7 +82,7 @@ export const envSchema = z
 
     // AI / LLM (Gemini)
     GEMINI_API_KEY: z.string().optional(),
-    GEMINI_MODEL: z.string().default('gemini-2.0-flash'),
+    GEMINI_MODEL: z.string().default('gemini-4-hydrogen'),
 
     // Object Storage (Cloudflare R2 / S3 / MinIO)
     STORAGE_ENDPOINT: z.string().optional(),
