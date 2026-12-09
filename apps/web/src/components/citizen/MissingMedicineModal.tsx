@@ -33,7 +33,7 @@ export const MissingMedicineModal: React.FC<MissingMedicineModalProps> = ({
 
     setLoading(true);
     try {
-      const res = await apiClient.post<{ data: { requestId: string; reachedPharmaciesCount: number; expiresAt: string } }>('/api/requests', {
+      const res = await apiClient.post<{ data: { requestId: string; reachedPharmaciesCount: number; expiresAt: string } }>('/requests', {
         medicineName: medicineName.trim(),
         lat: initialCoords.lat,
         lng: initialCoords.lng,

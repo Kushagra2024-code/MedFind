@@ -22,7 +22,8 @@
     "typecheck": "tsc --noEmit",
     "prisma:generate": "prisma generate",
     "migrate:dev": "prisma migrate dev",
-    "seed": "tsx --env-file=../../.env seed/ref.ts && tsx --env-file=../../.env seed/demo.ts"
+    "seed": "tsx --env-file=../../.env seed/ref.ts && tsx --env-file=../../.env seed/demo.ts",
+    "seed:prod": "tsx seed/ref.ts && tsx seed/demo.ts"
   },
   "dependencies": {
     "@medifind/shared": "workspace:*",

@@ -7,7 +7,7 @@
 # ------------------------------------------------------------------------------
 # Stage 1: Builder
 # ------------------------------------------------------------------------------
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 
 # Install build dependencies for native Node addons if required
 RUN apk add --no-cache libc6-compat python3 make g++
@@ -31,14 +31,17 @@ COPY apps/api ./apps/api
 # Install monorepo dependencies
 RUN pnpm install --frozen-lockfile || pnpm install
 
-# Compile shared packages first, then compile the API app
-RUN pnpm --filter "./packages/*" build || true
-RUN pnpm --filter "@medifind/api" build || (cd apps/api && pnpm run build)
+# Generate Prisma client, compile shared packages, then compile the API app
+RUN pnpm --filter @medifind/db prisma:generate && \
+    pnpm --filter "./packages/*" build && \
+    pnpm --filter "@medifind/api" build
 
 # ------------------------------------------------------------------------------
 # Stage 2: Production Runner
 # ------------------------------------------------------------------------------
-FROM node:20-alpine AS runner
+FROM node:22-alpine AS runner
+
+RUN apk add --no-cache openssl
 
 WORKDIR /app
 
@@ -49,11 +52,14 @@ ENV PORT=3001
 RUN addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 -G nodejs appuser
 
-# Copy installed production node_modules and built output from builder
+# Copy workspace manifests, pnpm store symlinks, built packages, and API build
+COPY --from=builder /app/package.json ./package.json
+COPY --from=builder /app/pnpm-workspace.yaml ./pnpm-workspace.yaml
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/packages ./packages
-COPY --from=builder /app/apps/api/package.json ./package.json
-COPY --from=builder /app/apps/api/dist ./dist
+COPY --from=builder /app/apps/api/package.json ./apps/api/package.json
+COPY --from=builder /app/apps/api/node_modules ./apps/api/node_modules
+COPY --from=builder /app/apps/api/dist ./apps/api/dist
 
 # Set file permissions for the non-root user
 RUN chown -R appuser:nodejs /app
@@ -63,4 +69,4 @@ USER appuser
 EXPOSE 3001
 
 # Run compiled application
-CMD ["node", "dist/index.js"]
+CMD ["node", "apps/api/dist/index.js"]

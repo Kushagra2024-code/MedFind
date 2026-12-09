@@ -9,7 +9,8 @@ import {
   MOCK_SCHEMES,
 } from './mockData';
 
-const BASE_URL = import.meta.env.VITE_API_URL || '/api';
+const RAW_BASE_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '');
+const BASE_URL = RAW_BASE_URL.endsWith('/api') ? RAW_BASE_URL : `${RAW_BASE_URL}/api`;
 
 class ApiClient {
   private token: string | null = null;
@@ -72,7 +73,14 @@ class ApiClient {
   }
 
   public async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-    const url = endpoint.startsWith('http') ? endpoint : `${BASE_URL}${endpoint}`;
+    const normalizedEndpoint = endpoint.startsWith('/api/')
+      ? endpoint.slice(4)
+      : endpoint === '/api'
+        ? ''
+        : endpoint;
+    const url = normalizedEndpoint.startsWith('http')
+      ? normalizedEndpoint
+      : `${BASE_URL}${normalizedEndpoint}`;
     const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
     const headers: Record<string, string> = {
       ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
@@ -83,8 +91,14 @@ class ApiClient {
       headers['Authorization'] = `Bearer ${this.token}`;
     }
 
+    const fetchOptions: RequestInit = {
+      credentials: options.credentials ?? 'include',
+      ...options,
+      headers,
+    };
+
     try {
-      const response = await fetch(url, { ...options, headers });
+      const response = await fetch(url, fetchOptions);
 
       // Handle 401 Unauthorized for token refresh
       if (response.status === 401 && !endpoint.includes('/auth/login') && !endpoint.includes('/auth/refresh')) {
@@ -96,7 +110,7 @@ class ApiClient {
           if (newToken) {
             this.onTokenRefreshed(newToken);
             headers['Authorization'] = `Bearer ${newToken}`;
-            const retryResponse = await fetch(url, { ...options, headers });
+            const retryResponse = await fetch(url, { ...fetchOptions, headers });
             if (!retryResponse.ok) {
               throw new Error(`API Error: ${retryResponse.statusText}`);
             }
@@ -108,7 +122,7 @@ class ApiClient {
             this.addRefreshSubscriber(async (newToken) => {
               headers['Authorization'] = `Bearer ${newToken}`;
               try {
-                const res = await fetch(url, { ...options, headers });
+                const res = await fetch(url, { ...fetchOptions, headers });
                 resolve(res.json());
               } catch (err) {
                 reject(err);

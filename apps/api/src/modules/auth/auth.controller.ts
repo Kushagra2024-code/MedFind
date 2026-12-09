@@ -5,17 +5,22 @@ import { authService } from './auth.service.js';
 
 const REFRESH_COOKIE_NAME = 'medifind_rt';
 
+function getRefreshCookieOptions() {
+  const isProd = env.NODE_ENV === 'production';
+  return {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: (isProd ? 'none' : 'lax') as 'none' | 'lax',
+    maxAge: env.JWT_REFRESH_EXPIRES_DAYS * 24 * 60 * 60 * 1000,
+  };
+}
+
 export class AuthController {
   async register(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { auth, refreshToken } = await authService.register(req.body, req.ip);
 
-      res.cookie(REFRESH_COOKIE_NAME, refreshToken, {
-        httpOnly: true,
-        secure: env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        maxAge: env.JWT_REFRESH_EXPIRES_DAYS * 24 * 60 * 60 * 1000,
-      });
+      res.cookie(REFRESH_COOKIE_NAME, refreshToken, getRefreshCookieOptions());
 
       res.status(201).json(auth);
     } catch (err) {
@@ -27,12 +32,7 @@ export class AuthController {
     try {
       const { auth, refreshToken } = await authService.login(req.body, req.ip);
 
-      res.cookie(REFRESH_COOKIE_NAME, refreshToken, {
-        httpOnly: true,
-        secure: env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        maxAge: env.JWT_REFRESH_EXPIRES_DAYS * 24 * 60 * 60 * 1000,
-      });
+      res.cookie(REFRESH_COOKIE_NAME, refreshToken, getRefreshCookieOptions());
 
       res.json(auth);
     } catch (err) {
@@ -67,12 +67,7 @@ export class AuthController {
 
       const { auth, refreshToken } = await authService.refresh(token, userAgent);
 
-      res.cookie(REFRESH_COOKIE_NAME, refreshToken, {
-        httpOnly: true,
-        secure: env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        maxAge: env.JWT_REFRESH_EXPIRES_DAYS * 24 * 60 * 60 * 1000,
-      });
+      res.cookie(REFRESH_COOKIE_NAME, refreshToken, getRefreshCookieOptions());
 
       res.json(auth);
     } catch (err) {
@@ -85,7 +80,8 @@ export class AuthController {
       const token = req.cookies[REFRESH_COOKIE_NAME] || req.body?.refreshToken;
       await authService.logout(token);
 
-      res.clearCookie(REFRESH_COOKIE_NAME);
+      const { maxAge: _maxAge, ...clearOpts } = getRefreshCookieOptions();
+      res.clearCookie(REFRESH_COOKIE_NAME, clearOpts);
       res.json({ message: 'Successfully logged out' });
     } catch (err) {
       next(err);
