@@ -39,7 +39,7 @@ export const RegisterPage: React.FC = () => {
     setValue,
     formState: { errors, isSubmitting },
   } = useForm<PharmacyRegisterFormValues>({
-    resolver: zodResolver(pharmacyRegisterSchema),
+    resolver: zodResolver(pharmacyRegisterSchema as unknown as Parameters<typeof zodResolver>[0]),
     defaultValues: {
       lat: 12.9716,
       lng: 77.5946,
