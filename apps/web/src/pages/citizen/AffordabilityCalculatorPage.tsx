@@ -185,8 +185,6 @@ export const AffordabilityCalculatorPage: React.FC = () => {
 
   useEffect(() => {
     runOptimization(basket);
-    // Run initial optimization once on page mount for the initial/prefilled basket
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -196,7 +194,6 @@ export const AffordabilityCalculatorPage: React.FC = () => {
       setBasket(updated);
       runOptimization(updated);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefillItems]);
 
   const addDraftToBasket = (

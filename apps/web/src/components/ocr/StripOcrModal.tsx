@@ -207,9 +207,10 @@ export const StripOcrModal: React.FC<StripOcrModalProps> = ({ isOpen, onClose })
         }))
       );
       setStep('CONFIRM');
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : undefined;
       setWarnings([
-        err?.message ||
+        msg ||
           'Could not analyze image. Please enter medicine name manually or try a clearer JPG/PNG/WebP photo.',
       ]);
       setOverallConfidence(0);

@@ -68,6 +68,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile || pnpm install
 
+      - name: Generate Prisma client & build packages
+        run: pnpm --filter @medifind/db prisma:generate && pnpm --filter './packages/*' build
+
       - name: Run TypeScript typecheck
         run: pnpm typecheck
 
@@ -97,6 +100,7 @@ jobs:
       NODE_ENV: test
       DATABASE_URL: postgresql://medifind:medifind_test@localhost:5432/medifind_test?schema=public
       JWT_SECRET: ci-test-jwt-secret-key-32-chars-long-valid
+      JWT_ACCESS_SECRET: ci-test-jwt-secret-key-32-chars-long-valid
       JWT_REFRESH_SECRET: ci-test-jwt-refresh-secret-key-32-chars-long
       DEMO_MODE: 'false'
       EQUIVALENCE_ENGINE_VERSION: '1'
@@ -119,6 +123,15 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile || pnpm install
+
+      - name: Generate Prisma client & build packages
+        run: pnpm --filter @medifind/db prisma:generate && pnpm --filter './packages/*' build
+
+      - name: Migrate & seed PostGIS test database
+        run: |
+          touch .env
+          pnpm --filter @medifind/db exec prisma migrate deploy
+          pnpm db:seed
 
       - name: Run Vitest tests
         run: pnpm test

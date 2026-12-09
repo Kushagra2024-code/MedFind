@@ -102,7 +102,6 @@ export const useMedicineSubstitutes = (id: string | undefined) => {
       if (Array.isArray(res?.substitutes)) {
         return res as { substitutes: MedicineAlternative[] };
       }
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const alts: MedicineAlternative[] = Array.isArray(res?.alternatives)
         ? res.alternatives
             // eslint-disable-next-line @typescript-eslint/no-explicit-any

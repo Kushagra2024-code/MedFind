@@ -68,8 +68,9 @@ export const UploadPage: React.FC = () => {
         throw new Error('Server returned an unexpected upload response.');
       }
       setUploadSummary(summary);
-    } catch (err: any) {
-      setUploadError(err?.message || 'Failed to upload or parse CSV file. Please check the file format.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : undefined;
+      setUploadError(msg || 'Failed to upload or parse CSV file. Please check the file format.');
     }
   };
 

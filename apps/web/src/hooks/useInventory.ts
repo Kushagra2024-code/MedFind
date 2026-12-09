@@ -132,19 +132,58 @@ export const useInventory = (pharmacyId?: string) => {
           continue;
         }
 
-        let catalogItems: any[] = [];
+        interface SearchCatalogItem {
+          id: string;
+          brandName?: string;
+          name?: string;
+          compositionSummary?: string;
+          genericName?: string;
+          manufacturerName?: string;
+          manufacturer?: string;
+          dosageFormName?: string;
+          dosageForm?: string;
+          route?: string;
+          releaseProfile?: string;
+          isGeneric?: boolean;
+          isPmbjp?: boolean;
+          pmbjpDrugCode?: string | null;
+          mrpPaise?: number | null;
+        }
+
+        let catalogItems: SearchCatalogItem[];
         try {
-          const res = await apiClient.get<{ items?: any[]; medicines?: any[] }>(
-            `/medicines/search?q=${encodeURIComponent(parsedName)}`
-          );
+          const res = await apiClient.get<{
+            items?: SearchCatalogItem[];
+            medicines?: SearchCatalogItem[];
+          }>(`/medicines/search?q=${encodeURIComponent(parsedName)}`);
           catalogItems = res.items || res.medicines || [];
         } catch {
           catalogItems = [];
         }
 
-        if (catalogItems.length === 1 || (catalogItems.length > 0 && (catalogItems[0].brandName || catalogItems[0].name || '').toLowerCase() === parsedName.toLowerCase())) {
+        const toMedicine = (m: SearchCatalogItem) => ({
+          id: m.id,
+          name: m.brandName || m.name || parsedName,
+          genericName: m.compositionSummary || m.genericName || 'Verified Generic',
+          manufacturer: m.manufacturerName || m.manufacturer || 'Verified Manufacturer',
+          dosageForm: m.dosageFormName || m.dosageForm || 'Tablet',
+          strength: parsedStrength || '',
+          route: m.route || 'ORAL',
+          releaseProfile: m.releaseProfile || 'IR',
+          isGeneric: Boolean(m.isGeneric),
+          isPmbjp: Boolean(m.isPmbjp || m.pmbjpDrugCode),
+          mrpPaise: m.mrpPaise || parsedPrice,
+          compositionSummary: m.compositionSummary || '',
+          ingredients: [],
+        });
+
+        if (
+          catalogItems.length === 1 ||
+          (catalogItems.length > 0 &&
+            (catalogItems[0].brandName || catalogItems[0].name || '').toLowerCase() ===
+              parsedName.toLowerCase())
+        ) {
           matchedCount++;
-          const m = catalogItems[0];
           rows.push({
             rowNumber: i,
             rawText: lines[i],
@@ -152,21 +191,7 @@ export const useInventory = (pharmacyId?: string) => {
             parsedStrength,
             parsedPrice,
             status: 'MATCHED',
-            matchedMedicine: {
-              id: m.id,
-              name: m.brandName || m.name,
-              genericName: m.compositionSummary || m.genericName || 'Verified Generic',
-              manufacturer: m.manufacturerName || m.manufacturer || 'Verified Manufacturer',
-              dosageForm: m.dosageFormName || m.dosageForm || 'Tablet',
-              strength: parsedStrength || '',
-              route: m.route || 'ORAL',
-              releaseProfile: m.releaseProfile || 'IR',
-              isGeneric: Boolean(m.isGeneric),
-              isPmbjp: Boolean(m.isPmbjp || m.pmbjpDrugCode),
-              mrpPaise: m.mrpPaise || parsedPrice,
-              compositionSummary: m.compositionSummary || '',
-              ingredients: [],
-            },
+            matchedMedicine: toMedicine(catalogItems[0]),
           });
         } else if (catalogItems.length > 1) {
           ambiguousCount++;
@@ -177,21 +202,7 @@ export const useInventory = (pharmacyId?: string) => {
             parsedStrength,
             parsedPrice,
             status: 'AMBIGUOUS',
-            candidates: catalogItems.slice(0, 3).map((m) => ({
-              id: m.id,
-              name: m.brandName || m.name,
-              genericName: m.compositionSummary || m.genericName || '',
-              manufacturer: m.manufacturerName || m.manufacturer || '',
-              dosageForm: m.dosageFormName || m.dosageForm || 'Tablet',
-              strength: parsedStrength || '',
-              route: m.route || 'ORAL',
-              releaseProfile: m.releaseProfile || 'IR',
-              isGeneric: Boolean(m.isGeneric),
-              isPmbjp: Boolean(m.isPmbjp || m.pmbjpDrugCode),
-              mrpPaise: m.mrpPaise || parsedPrice,
-              compositionSummary: m.compositionSummary || '',
-              ingredients: [],
-            })),
+            candidates: catalogItems.slice(0, 3).map(toMedicine),
           });
         } else {
           rejectedCount++;

@@ -102,7 +102,7 @@ jobs:
   # 3. Deploy Step (Stub — actual deploy target TBD)
   # ============================================================================
   deploy:
-    name: Deploy Services (Target: TBD)
+    name: "Deploy Services (Target: TBD)"
     needs: [build-and-push-api, build-and-push-worker]
     runs-on: ubuntu-latest
     steps:
