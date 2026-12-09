@@ -1,162 +1,154 @@
 # 💊 MediFind
 
-> **Hyperlocal Medicine Availability & Verified Generic Equivalence Platform for India**
+> **Hyperlocal Medicine Affordability, Availability & Verified Generic Equivalence Platform for India**
 
-MediFind connects citizens, verified local pharmacies, Jan Aushadhi Kendras, and clinical reviewers to guarantee access to affordable essential medicines with clinical safety, transparent pricing, and real-time inventory visibility.
-
----
-
-## ⚡ Quick Start
-
-### 1. Prerequisites
-Before getting started, make sure you have the following installed:
-- **Node.js**: `v20.x` LTS or later (`node -v`)
-- **pnpm**: `v9.x` or later (`npm install -g pnpm` / `corepack enable`)
-- **Docker & Docker Compose**: Docker v24+ with Compose v2+
-
-### 2. Environment Setup
-Clone the repository and copy the example environment configuration:
-```bash
-# Clone the repository
-git clone https://github.com/medifind/medifind.git
-cd medifind
-
-# Copy environment variables template
-cp .env.example .env
-```
-*(Optionally review `.env` and fill in API keys if testing AI or Cloud Storage)*
-
-### 3. Start Database & Redis (Docker Compose)
-Launch PostgreSQL (with PostGIS, trigram matching, unaccent, citext, and pgvector) and Redis:
-```bash
-docker compose up -d postgres redis
-```
-Verify containers are healthy:
-```bash
-docker compose ps
-```
-
-### 4. Install Dependencies
-```bash
-pnpm install
-```
-
-### 5. Run Migrations & Seed Data
-```bash
-pnpm db:migrate
-pnpm db:seed
-```
-
-### 6. Start Development Servers
-Run the full monorepo in parallel:
-```bash
-pnpm dev
-```
-- **Web App (PWA)**: [http://localhost:5173](http://localhost:5173)
-- **API Server**: [http://localhost:3001](http://localhost:3001)
-- **API Health Check**: [http://localhost:3001/health](http://localhost:3001/health)
+MediFind connects citizens, verified local pharmacies, Jan Aushadhi Kendras (PMBJP), and clinical reviewers to help patients find clinically verified generic alternatives, optimize multi-medicine monthly baskets, and check real-time nearby stock.
 
 ---
 
-## 🏗 Monorepo Structure
+## 🌐 Live Deployment
 
-The repository is organised as a high-performance **pnpm workspace** adhering to modular monolith boundaries:
-
-```
-medifind/
-├── apps/
-│   ├── api/                  # Node.js + Express REST API (Auth, Search, Inventory, Reviews)
-│   ├── web/                  # React 18 + Vite + Tailwind CSS + Leaflet (Citizen, Pharmacy, Admin PWA)
-│   └── worker/               # Background task processing (pg-boss jobs, CSV ingestion, sync)
-│
-├── packages/
-│   ├── config/               # Typed environment variables validation with Zod (@medifind/config)
-│   ├── shared/               # Shared domain types, constants, and Zod validation schemas (@medifind/shared)
-│   ├── db/                   # Prisma schema, migrations, PostGIS SQL queries, seeds (@medifind/db)
-│   ├── equivalence-engine/   # Pure, deterministic medicine equivalence classification (@medifind/equivalence-engine)
-│   └── ai/                   # Gemini LLM integration, OCR parsing, RAG retrieval (@medifind/ai)
-│
-├── docker/                   # Docker entrypoints & PostgreSQL extension initialization scripts
-├── .github/workflows/        # CI (lint, typecheck, vitest, build) & Deploy workflows
-├── docker-compose.yml        # Local development infrastructure orchestrator
-└── MediFind_Implementation_Plan.md # Technical specification & architecture design document
-```
+| Component | Platform | Live URL |
+| :--- | :--- | :--- |
+| **Web App (PWA)** | Vercel | [https://medfind-9ged.vercel.app](https://medfind-9ged.vercel.app) |
+| **Live Demo Search** | Vercel | [https://medfind-9ged.vercel.app/?q=Metformin+500](https://medfind-9ged.vercel.app/?q=Metformin+500) |
+| **REST API** | Render | [https://medfind-4k8s.onrender.com](https://medfind-4k8s.onrender.com) |
+| **API Health Check** | Render | [https://medfind-4k8s.onrender.com/api/health](https://medfind-4k8s.onrender.com/api/health) |
+| **Database** | Neon | Serverless PostgreSQL + PostGIS (`aws-us-east-2`) |
+| **Source Code** | GitHub | [https://github.com/Kushagra2024-code/MedFind](https://github.com/Kushagra2024-code/MedFind) |
 
 ---
 
-## 🏛 Architecture Overview
+## ✨ Core Features
 
-MediFind uses a **modular monolith** architecture to avoid premature microservice complexity while maintaining strict domain encapsulation:
+### Citizen Experience
+- **Fuzzy Medicine Search:** Typo-tolerant lookup over brand names, active salts, and PMBJP equivalents powered by PostgreSQL `pg_trgm` and `unaccent`.
+- **Verified Generic Equivalence Engine:** Deterministic clinical matching across salt, strength, dosage form, route, release profile, and NTI rules.
+- **Smart Medicine Basket Optimizer (`/basket`):** Optimizes multi-medicine monthly prescriptions across live nearby pharmacy stock using `MIN_COST`, `BALANCED`, and `SINGLE_PHARMACY` modes.
+- **Nearby Pharmacies & Jan Aushadhi Map (`/nearby`):** Interactive Leaflet map backed by PostGIS (`ST_DWithin`) spatial queries.
+- **Reservations & Missing Medicine Broadcast:** Place 3-hour non-binding medicine holds or broadcast out-of-stock requests with privacy-fuzzed coordinates.
+- **Strip / Prescription Extraction:** Multimodal prescription & blister-strip extraction with mandatory citizen confirmation before adding items to a basket.
+- **Bilingual AI Assistant (`en` / `hi`):** Database-grounded RAG chat (`POST /api/ai/chat`) with source citations, prompt-injection protection, pre-LLM PII/PHI redaction, and bilingual numeral/salt verification (`POST /api/ai/explain`).
+- **Government Healthcare Schemes (`/schemes`):** Eligibility guidance and details for **PMBJP** and **Ayushman Bharat PM-JAY**.
 
-```mermaid
-flowchart TD
-    User["Citizen / Pharmacist / Admin"] -->|HTTPS / PWA| WebApp["apps/web (React 18 + Vite)"]
-    WebApp -->|REST JSON API| API["apps/api (Node.js + Express)"]
-    API -->|Deterministic Matching| EqEngine["packages/equivalence-engine"]
-    API -->|RAG / OCR Structuring| AI["packages/ai (Gemini SDK)"]
-    API -->|Queries & Spatial ST_DWithin| DB[(PostgreSQL 16 + PostGIS)]
-    API -->|Cache & Rate Limit| Redis[(Redis 7)]
-    API -->|Enqueue Jobs| Worker["apps/worker (pg-boss)"]
-    Worker -->|Process Imports & Rules| DB
-```
-
-- **Database**: PostgreSQL 16 with **PostGIS** for spatial radius queries (`ST_DWithin`), `pg_trgm` for typo-tolerant medicine search, and `pgvector` for embedding similarity.
-- **Queuing**: `pg-boss` queue on Postgres for CSV uploads, official catalog sync, and push notifications without requiring heavy broker infrastructure.
-- **Cache**: In-process LRU with optional Redis for distributed rate limits and hot scheme lookups.
-- **AI Integration**: Google Gemini Flash via `packages/ai` for prescription OCR transcription and conversational scheme assistance.
+### Pharmacy, Clinical Reviewer & Admin Portals
+- **Pharmacy Inventory & CSV Upload:** Live stock/price updates and bulk CSV catalog upload with matched/rejected row validation.
+- **Clinical Reviewer Console:** Versioned equivalence review decisions and provenance tracking.
+- **Admin Console:** Pharmacy licence verification queue and audit logging.
 
 ---
 
 ## 🛡️ Critical Clinical Safety Rules
 
-Patient safety is the foundational invariant of MediFind. The system enforces strict clinical boundaries:
+Patient safety is the foundational invariant of MediFind:
 
-### 1. No LLM in the Medicine Equivalence Engine
-- The clinical equivalence engine (`packages/equivalence-engine`) is **100% deterministic, pure TypeScript**.
-- **Rule**: The equivalence engine must **never** import `@medifind/ai`, LangChain, OpenAI, Gemini, or any LLM/ML library.
-- **Enforcement**: Automated CI boundary tests (`dependency-cruiser` & ESLint) fail immediately if an AI dependency is introduced into `packages/equivalence-engine`.
-
-### 2. Clinical Equivalence Tiers & Citizen Visibility
-Equivalence decisions are categorized into three explicit tiers:
-- **Tier A (Exact Bio-Equivalent)**: Same active salt, exact strength, identical route, bio-equivalent form class, matching release profile, approved by a licensed clinical reviewer. Safe for direct generic substitution.
-- **Tier B (Therapeutic Alternative)**: Same therapeutic class or salt variation with clinical parity rule. Requires pharmacist or doctor consultation before substitution. Displayed with an amber warning badge.
-- **Tier C (Not Interchangeable / Clinically Inequivalent)**: Strength mismatch, route mismatch, different salt with no approved equivalence rule, or narrow therapeutic index (NTI) drug with unverified parameters.
-- **Rule**: **Tier C alternatives are NEVER displayed to citizens as substitutes.** They are restricted to internal pharmacist / clinical reviewer audit tools only.
+1. **Zero LLM in the Equivalence Engine (`packages/equivalence-engine`)**
+   - Equivalence classification is 100% deterministic pure TypeScript.
+   - `packages/equivalence-engine` never imports `@medifind/ai` or any LLM library (enforced via automated CI lint/boundary checks).
+2. **Strict Tier C Isolation**
+   - **Tier A (Exact Bio-Equivalent):** Identical active salt, normalized strength, route, bio-equivalent form class, and release profile with active reviewer approval.
+   - **Tier B (Therapeutic Alternative):** Clinically similar alternative or NTI drug requiring pharmacist/doctor confirmation (displayed with warning badge).
+   - **Tier C (Not Interchangeable):** Strength/route/salt mismatch or missing critical attributes. **Tier C alternatives are NEVER displayed to citizens.**
+3. **AI Clinical Guardrails**
+   - Refuses medical diagnosis, treatment advice, or dosage modification queries.
+   - Masks sensitive PII/PHI (phone, Aadhaar, ABHA/PM-JAY IDs, PAN, email, patient/doctor headers) before upstream LLM calls.
 
 ---
 
-## 🧪 Testing & Quality Assurance
+## 🏗 Architecture & Monorepo Structure
 
-MediFind maintains comprehensive automated testing across all workspaces:
+```mermaid
+flowchart TD
+    User["Citizen / Pharmacist / Reviewer / Admin"] -->|HTTPS / PWA| WebApp["apps/web (Vercel - React 18 + Vite)"]
+    WebApp -->|REST JSON API| API["apps/api (Render - Node 22 + Express)"]
+    API -->|Deterministic Matching| EqEngine["packages/equivalence-engine"]
+    API -->|RAG / OCR / Guardrails| AI["packages/ai (Gemini SDK)"]
+    API -->|Prisma + PostGIS ST_DWithin| DB[("Neon PostgreSQL + PostGIS")]
+    API -->|Enqueue Jobs| Worker["apps/worker (pg-boss)"]
+    Worker -->|Async Imports & Rollups| DB
+```
 
-```bash
-# Run all linter checks & architectural rules
-pnpm lint
-
-# Run TypeScript typechecks across all apps and packages
-pnpm typecheck
-
-# Run Vitest test suites (unit tests, equivalence rules, DB tests)
-pnpm test
-
-# Build all packages and applications for production
-pnpm build
+```text
+MedFind/
+├── apps/
+│   ├── api/                  # Node.js 22 + Express REST API (Auth, Search, Basket, AI, Uploads, Admin)
+│   ├── web/                  # React 18 + Vite + Tailwind CSS + Leaflet PWA
+│   └── worker/               # pg-boss background worker (CSV imports, rollups, broadcasts)
+├── packages/
+│   ├── config/               # Zod-validated environment configuration (@medifind/config)
+│   ├── shared/               # Shared domain types, enums, and Zod schemas (@medifind/shared)
+│   ├── db/                   # Prisma schema, PostGIS migrations, SQL queries, seeds (@medifind/db)
+│   ├── equivalence-engine/   # Pure deterministic clinical equivalence classifier
+│   └── ai/                   # Gemini integration, guardrails, PII redaction, bilingual verify
+├── .github/workflows/        # CI (lint, typecheck, Vitest, build) & Docker image workflows
+├── vercel.json               # Vercel Vite build + SPA routing configuration
+├── render.yaml               # Render Blueprint (API + Postgres reference)
+├── neon.ts                   # Neon project branch configuration
+└── docker-compose.yml        # Local PostgreSQL + PostGIS & Redis stack
 ```
 
 ---
 
-## 🐳 Docker Services Reference
+## ⚡ Local Quick Start
 
-| Service | Port | Description |
-|---|---|---|
-| `postgres` | `5432` | PostgreSQL 16 + PostGIS 3.4 + `pg_trgm` + `unaccent` + `citext` + `pgvector` |
-| `redis` | `6379` | Redis 7 Alpine cache & rate limiter |
-| `api` | `3001` | MediFind Express REST API backend |
-| `worker` | — | Background task consumer process |
+### 1. Prerequisites
+- **Node.js**: `v22.x` LTS (`node -v`)
+- **pnpm**: `v9.15.9` (`corepack enable`)
+- **Database**: Docker (`docker compose up -d postgres redis`) **or** a Neon PostgreSQL connection string (`neon init`)
 
-To run the complete production stack locally with Docker Compose:
+### 2. Setup & Run
 ```bash
-docker compose up --build
+git clone https://github.com/Kushagra2024-code/MedFind.git
+cd MedFind
+
+cp .env.example .env
+# Update DATABASE_URL (and optionally GEMINI_API_KEY) in .env
+
+# Start local PostGIS & Redis if using Docker
+docker compose up -d postgres redis
+
+# Install dependencies & generate Prisma client
+pnpm install
+pnpm --filter @medifind/db prisma:generate
+
+# Run migrations & seed reference + demo data
+pnpm --filter @medifind/db exec prisma migrate deploy
+pnpm db:seed
+
+# Start web, API, and worker in parallel
+pnpm dev
+```
+
+- **Web App (PWA):** [http://localhost:3000](http://localhost:3000)
+- **API Server:** [http://localhost:3001](http://localhost:3001)
+- **API Health Check:** [http://localhost:3001/api/health](http://localhost:3001/api/health)
+
+---
+
+## 🚀 Cloud Deployment (Vercel + Render + Neon)
+
+1. **Database (Neon):**
+   - PostgreSQL with `postgis`, `pg_trgm`, `unaccent`, `pgcrypto`, and `citext` enabled via `packages/db/prisma/migrations/0_init/migration.sql`.
+   - Use the **Direct (unpooled)** connection string for `DATABASE_URL` during `prisma migrate deploy`.
+2. **Backend API (Render — `medfind-4k8s`):**
+   - Configured via [render.yaml](render.yaml):
+     - **Build:** `NODE_ENV=development pnpm install --frozen-lockfile && pnpm --filter @medifind/db prisma:generate && pnpm --filter './packages/*' build && pnpm --filter @medifind/api build`
+     - **Start:** `pnpm --filter @medifind/db exec prisma migrate deploy && pnpm --filter @medifind/db seed:prod && node apps/api/dist/index.js`
+     - **Health Check:** `/api/health`
+     - **Required Env Vars:** `NODE_VERSION=22.23.3`, `NODE_ENV=production`, `DATABASE_URL`, `JWT_SECRET`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `CORS_ORIGIN=https://medfind-9ged.vercel.app`, `DEMO_MODE=false`, `EQUIVALENCE_ENGINE_VERSION=1` *(plus optional `GEMINI_API_KEY`)*.
+3. **Frontend PWA (Vercel — `medfind-9ged`):**
+   - Configured via [vercel.json](vercel.json) with SPA fallback rewrites.
+   - **Env Var:** `VITE_API_URL=https://medfind-4k8s.onrender.com`.
+
+---
+
+## 🧪 Verification & Tests
+
+```bash
+pnpm lint       # ESLint + architectural boundary checks
+pnpm typecheck  # TypeScript check across all workspaces
+pnpm test       # Vitest suites (apps/web, packages/equivalence-engine, apps/api)
+pnpm build      # Production build for all packages and apps
 ```
 
 ---
