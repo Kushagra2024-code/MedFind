@@ -1,13 +1,27 @@
 import { NextFunction, Request, Response } from 'express';
+import { z } from 'zod';
 import { ReviewStatus, ReviewTaskActionDto, UserRole } from '@medifind/shared';
 import { reviewsService } from './reviews.service.js';
+
+const listTasksQuerySchema = z.object({
+  status: z
+    .enum([
+      ReviewStatus.PENDING,
+      ReviewStatus.APPROVED,
+      ReviewStatus.REJECTED,
+      ReviewStatus.NEEDS_INFO,
+    ])
+    .optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  offset: z.coerce.number().int().min(0).default(0),
+});
 
 export class ReviewsController {
   async getTasks(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const status = req.query.status as ReviewStatus | undefined;
-      const tasks = await reviewsService.getTasks(status);
-      res.json({ tasks, total: tasks.length });
+      const { status, limit, offset } = listTasksQuerySchema.parse(req.query);
+      const { tasks, total } = await reviewsService.getTasks(status, limit, offset);
+      res.json({ tasks, total, limit, offset });
     } catch (err) {
       next(err);
     }

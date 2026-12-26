@@ -127,6 +127,7 @@ export const StripOcrModal: React.FC<StripOcrModalProps> = ({ isOpen, onClose })
 
   const [documentKind, setDocumentKind] = useState<'STRIP' | 'PRESCRIPTION'>('STRIP');
   const [redactHeader, setRedactHeader] = useState<boolean>(true);
+  const [dpdpConsent, setDpdpConsent] = useState<boolean>(false);
   const [step, setStep] = useState<'UPLOAD' | 'SCANNING' | 'CONFIRM'>('UPLOAD');
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
@@ -179,6 +180,12 @@ export const StripOcrModal: React.FC<StripOcrModalProps> = ({ isOpen, onClose })
   };
 
   const processSelectedFile = async (file: File) => {
+    if (!dpdpConsent) {
+      setWarnings([
+        'Please confirm consent to AI image processing (with on-device EXIF removal) before uploading a photo.',
+      ]);
+      return;
+    }
     setStep('SCANNING');
     setWarnings([]);
 
@@ -363,6 +370,31 @@ export const StripOcrModal: React.FC<StripOcrModalProps> = ({ isOpen, onClose })
               </label>
             )}
 
+            <label className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50/70 border border-amber-200 text-xs text-slate-800 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={dpdpConsent}
+                onChange={(e) => {
+                  setDpdpConsent(e.target.checked);
+                  if (e.target.checked) setWarnings([]);
+                }}
+                className="mt-0.5 rounded border-slate-300 text-emerald-600"
+              />
+              <span>
+                <strong>DPDP Act 2023 Consent:</strong> I consent to temporary third-party AI extraction of medicine names from this image. EXIF camera metadata is stripped on-device before upload, and no images are stored on MediFind servers.
+              </span>
+            </label>
+
+            {warnings.length > 0 && step === 'UPLOAD' && (
+              <div
+                role="alert"
+                className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 flex items-center gap-2"
+              >
+                <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+                <span>{warnings[0]}</span>
+              </div>
+            )}
+
             <div
               onDragOver={(e) => {
                 e.preventDefault();
@@ -393,23 +425,37 @@ export const StripOcrModal: React.FC<StripOcrModalProps> = ({ isOpen, onClose })
                 Supports JPG, PNG, WebP (max 5 MB) — unclear fields stay blank for manual verification
               </p>
               <div className="flex flex-wrap items-center justify-center gap-2">
-                <label className="inline-flex items-center gap-1.5 justify-center px-4 py-2.5 rounded-xl bg-emerald-600 text-white font-semibold text-xs hover:bg-emerald-700 cursor-pointer min-h-[44px]">
+                <label
+                  className={`inline-flex items-center gap-1.5 justify-center px-4 py-2.5 rounded-xl font-semibold text-xs min-h-[44px] ${
+                    dpdpConsent
+                      ? 'bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer'
+                      : 'bg-slate-300 text-slate-600 cursor-not-allowed'
+                  }`}
+                >
                   <Upload className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Select Image File</span>
                   <input
                     type="file"
                     accept="image/jpeg,image/png,image/webp,image/*"
+                    disabled={!dpdpConsent}
                     className="sr-only"
                     onChange={handleFileChange}
                   />
                 </label>
-                <label className="inline-flex items-center gap-1.5 justify-center px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 font-semibold text-xs hover:bg-slate-100 cursor-pointer min-h-[44px]">
+                <label
+                  className={`inline-flex items-center gap-1.5 justify-center px-4 py-2.5 rounded-xl border font-semibold text-xs min-h-[44px] ${
+                    dpdpConsent
+                      ? 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100 cursor-pointer'
+                      : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+                  }`}
+                >
                   <Camera className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
                   <span>Use Camera</span>
                   <input
                     type="file"
                     accept="image/*"
                     capture="environment"
+                    disabled={!dpdpConsent}
                     className="sr-only"
                     onChange={handleFileChange}
                   />

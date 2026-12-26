@@ -55,10 +55,17 @@ export class AdminService {
       },
     });
 
+    const auditAction =
+      status === VerifyStatus.VERIFIED
+        ? 'PHARMACY_VERIFIED'
+        : status === VerifyStatus.SUSPENDED
+          ? 'PHARMACY_SUSPENDED'
+          : 'PHARMACY_REJECTED';
+
     await auditService.logAction({
       actorId: adminId,
       actorRole: UserRole.ADMIN,
-      action: status === VerifyStatus.VERIFIED ? 'PHARMACY_VERIFIED' : 'PHARMACY_REJECTED',
+      action: auditAction,
       entity: 'pharmacies',
       entityId: pharmacyId,
       before: { verifyStatus: existing.verifyStatus },

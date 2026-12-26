@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { prisma } from '@medifind/db';
+import { VerifyStatus } from '@medifind/shared';
 import { enqueueJob } from '../../lib/queue.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import type { CreateMedicineRequestInput, CreateReservationInput } from './requests.schema.js';
@@ -97,17 +98,14 @@ export class RequestsService {
     const holdUntil = new Date(Date.now() + holdHours * 60 * 60 * 1000);
     const holdCode = `MF-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 
-    let pharmacyName = 'Selected Pharmacy';
-    const pharmacy = await prisma.pharmacy.findUnique({
-      where: { id: input.pharmacyId },
-      select: { name: true, deletedAt: true },
+    const pharmacy = await prisma.pharmacy.findFirst({
+      where: { id: input.pharmacyId, deletedAt: null },
+      select: { name: true, verifyStatus: true },
     });
-    if (pharmacy?.deletedAt) {
-      throw new AppError('Pharmacy is no longer active', 404);
+    if (!pharmacy || pharmacy.verifyStatus !== VerifyStatus.VERIFIED) {
+      throw new AppError('Verified active pharmacy not found', 404);
     }
-    if (pharmacy?.name) {
-      pharmacyName = pharmacy.name;
-    }
+    const pharmacyName = pharmacy.name;
 
     const reservation = await prisma.medicineReservation.create({
       data: {

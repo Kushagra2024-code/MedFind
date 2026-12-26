@@ -46,11 +46,18 @@ describe('MediFind Express REST API Endpoints', () => {
     expect(res.body.data.reachedPharmaciesCount).toBeGreaterThan(0);
   });
 
-  it('POST /api/reservations places a 3-hour non-binding medicine hold', async () => {
+  it('POST /api/reservations places a 3-hour non-binding medicine hold for a verified pharmacy and rejects invalid pharmacyId', async () => {
+    const { prisma } = await import('@medifind/db');
+    const verifiedPharmacy = await prisma.pharmacy.findFirst({
+      where: { verifyStatus: 'VERIFIED', deletedAt: null },
+      select: { id: true, name: true },
+    });
+    expect(verifiedPharmacy).toBeTruthy();
+
     const res = await request(app)
       .post('/api/reservations')
       .send({
-        pharmacyId: '00000000-0000-0000-0000-000000000001',
+        pharmacyId: verifiedPharmacy!.id,
         medicineName: 'Dolo 650',
         quantity: 2,
         patientName: 'Kushagra',
@@ -60,8 +67,20 @@ describe('MediFind Express REST API Endpoints', () => {
     expect(res.status).toBe(201);
     expect(res.body.success).toBe(true);
     expect(res.body.data.holdCode).toMatch(/^MF-[A-Z0-9]+$/);
+    expect(res.body.data.pharmacyName).toBe(verifiedPharmacy!.name);
     expect(res.body.data.status).toBe('REQUESTED');
     expect(res.body.data.holdUntil).toBeDefined();
+
+    const missingRes = await request(app)
+      .post('/api/reservations')
+      .send({
+        pharmacyId: '00000000-0000-0000-0000-000000000001',
+        medicineName: 'Dolo 650',
+        quantity: 1,
+        patientName: 'Kushagra',
+        patientPhone: '9876543210',
+      });
+    expect(missingRes.status).toBe(404);
   });
 
   it('POST /api/ai/intent refuses medical advice or treatment inquiries', async () => {
@@ -508,9 +527,16 @@ describe('MediFind Express REST API Endpoints', () => {
     });
 
     it('POST /api/reservations persists hold records in medicine_reservations', async () => {
+      const { prisma } = await import('@medifind/db');
+      const verifiedPharmacy = await prisma.pharmacy.findFirst({
+        where: { verifyStatus: 'VERIFIED', deletedAt: null },
+        select: { id: true },
+      });
+      expect(verifiedPharmacy).toBeTruthy();
+
       const uniquePatient = `Patient-${Date.now()}`;
       const res = await request(app).post('/api/reservations').send({
-        pharmacyId: '00000000-0000-0000-0000-000000000001',
+        pharmacyId: verifiedPharmacy!.id,
         medicineName: 'Dolo 650',
         quantity: 1,
         patientName: uniquePatient,
@@ -518,7 +544,6 @@ describe('MediFind Express REST API Endpoints', () => {
       });
 
       expect(res.status).toBe(201);
-      const { prisma } = await import('@medifind/db');
       const saved = await prisma.medicineReservation.findUnique({
         where: { id: res.body.data.reservationId },
       });
@@ -574,6 +599,74 @@ describe('MediFind Express REST API Endpoints', () => {
         skipInTest: true,
       });
       expect(typeof limiter).toBe('function');
+    });
+
+    it('commits refresh token family revocation outside rolled-back transaction on reuse', async () => {
+      const crypto = await import('node:crypto');
+      const { prisma } = await import('@medifind/db');
+      const { authService } = await import('../src/modules/auth/auth.service.js');
+
+      const user = await prisma.user.findFirst({ where: { isActive: true } });
+      expect(user).toBeTruthy();
+
+      const familyId = crypto.randomUUID();
+      const rawUsedToken = `used-${crypto.randomBytes(24).toString('hex')}`;
+      const rawSiblingToken = `sibling-${crypto.randomBytes(24).toString('hex')}`;
+      const usedHash = crypto.createHash('sha256').update(rawUsedToken).digest('hex');
+      const siblingHash = crypto.createHash('sha256').update(rawSiblingToken).digest('hex');
+
+      await prisma.refreshToken.createMany({
+        data: [
+          {
+            userId: user!.id,
+            familyId,
+            tokenHash: usedHash,
+            expiresAt: new Date(Date.now() + 3600_000),
+            usedAt: new Date(Date.now() - 60_000),
+          },
+          {
+            userId: user!.id,
+            familyId,
+            tokenHash: siblingHash,
+            expiresAt: new Date(Date.now() + 3600_000),
+          },
+        ],
+      });
+
+      await expect(authService.refresh(rawUsedToken)).rejects.toThrow(/reuse detected/i);
+
+      const familyRows = await prisma.refreshToken.findMany({ where: { familyId } });
+      expect(familyRows.length).toBe(2);
+      expect(familyRows.every((r) => r.revokedAt !== null)).toBe(true);
+    });
+
+    it('GET /api/reviews/tasks validates status enum and pagination params with 400 on invalid status', async () => {
+      const { prisma } = await import('@medifind/db');
+      const jwt = (await import('jsonwebtoken')).default;
+      const { env } = await import('@medifind/config');
+
+      const user = await prisma.user.findFirst();
+      const adminToken = jwt.sign(
+        {
+          userId: user!.id,
+          email: user!.email,
+          role: 'ADMIN',
+          language: 'en',
+        },
+        env.JWT_ACCESS_SECRET,
+        { expiresIn: '15m' }
+      );
+
+      const badRes = await request(app)
+        .get('/api/reviews/tasks?status=BOGUS_STATUS')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(badRes.status).toBe(400);
+
+      const okRes = await request(app)
+        .get('/api/reviews/tasks?status=PENDING&limit=5&offset=0')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(okRes.status).toBe(200);
+      expect(typeof okRes.body.total).toBe('number');
     });
   });
 });

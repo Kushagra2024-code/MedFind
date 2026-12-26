@@ -25,19 +25,13 @@ class ApiClient {
 
   constructor() {
     if (typeof window !== 'undefined') {
-      this.token = localStorage.getItem('medifind_token');
+      // Remove any legacy persistent access token from localStorage to mitigate XSS exposure
+      localStorage.removeItem('medifind_token');
     }
   }
 
   public setToken(token: string | null) {
     this.token = token;
-    if (typeof window !== 'undefined') {
-      if (token) {
-        localStorage.setItem('medifind_token', token);
-      } else {
-        localStorage.removeItem('medifind_token');
-      }
-    }
   }
 
   public getToken(): string | null {
@@ -58,7 +52,7 @@ class ApiClient {
     this.refreshSubscribers.push(sub);
   }
 
-  private async tryRefreshToken(): Promise<string | null> {
+  public async refreshSession(): Promise<AuthResponse | null> {
     try {
       const response = await fetch(`${BASE_URL}/auth/refresh`, {
         method: 'POST',
@@ -75,12 +69,19 @@ class ApiClient {
       }
 
       const data: AuthResponse = await response.json();
-      this.setToken(data.accessToken);
-      return data.accessToken;
+      if (data?.accessToken) {
+        this.setToken(data.accessToken);
+      }
+      return data;
     } catch {
       this.setToken(null);
       return null;
     }
+  }
+
+  private async tryRefreshToken(): Promise<string | null> {
+    const data = await this.refreshSession();
+    return data?.accessToken ?? null;
   }
 
   public async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {

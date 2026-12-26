@@ -94,7 +94,11 @@ export class AuthService {
     const newExpiresAt = new Date();
     newExpiresAt.setDate(newExpiresAt.getDate() + env.JWT_REFRESH_EXPIRES_DAYS);
 
-    const user = await prisma.$transaction(async (tx) => {
+    type RefreshTxResult =
+      | { status: 'OK'; user: NonNullable<Awaited<ReturnType<typeof authRepository.findById>>> }
+      | { status: 'REUSED'; familyId: string };
+
+    const txResult = await prisma.$transaction<RefreshTxResult>(async (tx) => {
       const existing = await tx.refreshToken.findUnique({
         where: { tokenHash },
       });
@@ -103,13 +107,9 @@ export class AuthService {
         throw new AppError('Invalid refresh token', 401);
       }
 
-      // Reuse detection: If token was already used or revoked, revoke the token family
+      // Reuse detection: return familyId so revocation commits outside this transaction
       if (existing.usedAt || existing.revokedAt) {
-        await tx.refreshToken.updateMany({
-          where: { familyId: existing.familyId },
-          data: { revokedAt: new Date() },
-        });
-        throw new AppError('Refresh token reuse detected. All sessions revoked.', 401);
+        return { status: 'REUSED', familyId: existing.familyId };
       }
 
       if (new Date() > existing.expiresAt) {
@@ -122,11 +122,7 @@ export class AuthService {
         data: { usedAt: new Date() },
       });
       if (consumed.count !== 1) {
-        await tx.refreshToken.updateMany({
-          where: { familyId: existing.familyId },
-          data: { revokedAt: new Date() },
-        });
-        throw new AppError('Refresh token reuse detected. All sessions revoked.', 401);
+        return { status: 'REUSED', familyId: existing.familyId };
       }
 
       const foundUser = await tx.user.findUnique({
@@ -152,14 +148,19 @@ export class AuthService {
         },
       });
 
-      return foundUser;
+      return { status: 'OK', user: foundUser };
     });
 
-    const accessToken = this.signAccessToken(user);
+    if (txResult.status === 'REUSED') {
+      await authRepository.revokeFamily(txResult.familyId);
+      throw new AppError('Refresh token reuse detected. All sessions revoked.', 401);
+    }
+
+    const accessToken = this.signAccessToken(txResult.user);
 
     return {
       auth: {
-        user: this.mapUser(user),
+        user: this.mapUser(txResult.user),
         accessToken,
       },
       refreshToken: newRefreshToken,

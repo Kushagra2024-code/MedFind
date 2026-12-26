@@ -416,6 +416,7 @@ model Pharmacy {
   inventoryItems InventoryItem[]
   uploads        InventoryUpload[]
   skuMaps        PharmacySkuMap[]
+  reservations   MedicineReservation[]
 
   @@index([kind, verifyStatus])
   @@map("pharmacies")
@@ -603,6 +604,7 @@ model MedicineRequest {
   createdAt    DateTime                               @default(now()) @map("created_at")
 
   @@index([status, expiresAt])
+  @@index([expiresAt])
   @@map("medicine_requests")
 }
 
@@ -610,6 +612,7 @@ model MedicineReservation {
   id           String   @id @default(uuid()) @db.Uuid
   holdCode     String   @unique @map("hold_code")
   pharmacyId   String   @map("pharmacy_id") @db.Uuid
+  pharmacy     Pharmacy @relation(fields: [pharmacyId], references: [id], onDelete: Cascade)
   medicineId   String?  @map("medicine_id") @db.Uuid
   medicineName String   @map("medicine_name")
   quantity     Int      @default(1)
@@ -620,5 +623,6 @@ model MedicineReservation {
   createdAt    DateTime @default(now()) @map("created_at")
 
   @@index([pharmacyId, status])
+  @@index([holdUntil])
   @@map("medicine_reservations")
 }

@@ -121,6 +121,27 @@ export async function processUploadHandler(job: { data: ProcessUploadJobData }):
       }
 
       if (matchedMedicineId) {
+        const matchedMed = await prisma.medicine.findUnique({
+          where: { id: matchedMedicineId },
+          select: { mrpPaise: true },
+        });
+
+        if (matchedMed?.mrpPaise && pricePaise && pricePaise > matchedMed.mrpPaise) {
+          rejectedCount++;
+          await prisma.inventoryUploadRow.create({
+            data: {
+              uploadId,
+              rowNo,
+              raw,
+              medicineId: matchedMedicineId,
+              matchMethod,
+              state: 'REJECTED',
+              errorCodes: ['EXCEEDS_MRP_CEILING'],
+            },
+          });
+          continue;
+        }
+
         matchedCount++;
         await prisma.inventoryUploadRow.create({
           data: {

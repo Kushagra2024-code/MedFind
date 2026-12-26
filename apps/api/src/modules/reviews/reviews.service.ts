@@ -6,16 +6,23 @@ import { AppError } from '../../middleware/errorHandler.js';
 import { auditService } from '../audit/audit.service.js';
 
 export class ReviewsService {
-  async getTasks(status?: ReviewStatus) {
-    return prisma.reviewTask.findMany({
-      where: status ? { status: status as any } : undefined,
-      orderBy: { createdAt: 'desc' },
-      include: {
-        assignee: {
-          select: { id: true, fullName: true, email: true },
+  async getTasks(status?: ReviewStatus, limit = 50, offset = 0) {
+    const where = status ? { status: status as any } : undefined;
+    const [tasks, total] = await Promise.all([
+      prisma.reviewTask.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        take: limit,
+        skip: offset,
+        include: {
+          assignee: {
+            select: { id: true, fullName: true, email: true },
+          },
         },
-      },
-    });
+      }),
+      prisma.reviewTask.count({ where }),
+    ]);
+    return { tasks, total };
   }
 
   async getTaskById(taskId: string) {

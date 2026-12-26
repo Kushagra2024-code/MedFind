@@ -114,7 +114,7 @@ export class UploadsService {
       }
 
       return createdUpload;
-    });
+    }, { timeout: 30000 });
 
     return {
       upload,

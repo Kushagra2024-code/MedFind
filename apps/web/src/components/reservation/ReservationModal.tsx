@@ -45,11 +45,13 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
       if (!targetPharmacyId && medicineId) {
         try {
           const nearby = await apiClient.get<{
+            items?: Array<{ id: string; name?: string }>;
             pharmacies?: Array<{ id: string; name?: string }>;
           }>(
             `/pharmacies/nearby?medicineId=${encodeURIComponent(medicineId)}&lat=26.8467&lng=80.9462&radius_m=50000&inStockOnly=true&limit=1`
           );
-          targetPharmacyId = nearby.pharmacies?.[0]?.id;
+          const firstMatch = nearby.items?.[0] ?? nearby.pharmacies?.[0];
+          targetPharmacyId = firstMatch?.id;
         } catch {
           // Handled below if targetPharmacyId stays unset
         }
@@ -64,7 +66,10 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
         throw new Error('No live partner pharmacy selected. Use "Find Stock" to choose an in-stock pharmacy.');
       }
 
-      const res = await apiClient.post<{ holdCode?: string; pharmacyName?: string }>(
+      const res = await apiClient.post<{
+        success?: boolean;
+        data?: { holdCode?: string; pharmacyName?: string };
+      }>(
         '/reservations',
         {
           pharmacyId: targetPharmacyId,
@@ -76,8 +81,13 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
         }
       );
 
-      setConfirmedCode(res.holdCode || 'MF-' + Math.floor(1000 + Math.random() * 9000));
-      setConfirmedPharmacyName(res.pharmacyName || pharmacyName);
+      const serverCode = res.data?.holdCode;
+      if (!serverCode) {
+        throw new Error('Reservation service did not return a pickup hold code.');
+      }
+
+      setConfirmedCode(serverCode);
+      setConfirmedPharmacyName(res.data?.pharmacyName || pharmacyName);
     } catch (err: unknown) {
       if (IS_DEMO_MODE) {
         setConfirmedCode('MF-' + Math.floor(1000 + Math.random() * 9000));

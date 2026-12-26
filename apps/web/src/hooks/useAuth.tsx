@@ -62,21 +62,50 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   useEffect(() => {
-    // Restore session on mount
-    const savedToken = localStorage.getItem('medifind_token');
-    const savedUser = localStorage.getItem('medifind_user');
+    let active = true;
+    const restoreSession = async () => {
+      const savedUser = localStorage.getItem('medifind_user');
+      if (!savedUser) {
+        if (active) setIsLoading(false);
+        return;
+      }
 
-    if (savedToken && savedUser) {
       try {
-        setToken(savedToken);
-        setUser(JSON.parse(savedUser));
-        apiClient.setToken(savedToken);
+        const parsedUser: User = JSON.parse(savedUser);
+        if (IS_DEMO_MODE) {
+          if (active) {
+            setUser(parsedUser);
+            const demoToken = `demo-token-${parsedUser.role}`;
+            setToken(demoToken);
+            apiClient.setToken(demoToken);
+          }
+          return;
+        }
+
+        const refreshed = await apiClient.refreshSession();
+        if (!active) return;
+
+        if (refreshed?.accessToken && refreshed?.user) {
+          setUser(refreshed.user);
+          setToken(refreshed.accessToken);
+          apiClient.setToken(refreshed.accessToken);
+          localStorage.setItem('medifind_user', JSON.stringify(refreshed.user));
+        } else {
+          localStorage.removeItem('medifind_user');
+          setUser(null);
+          setToken(null);
+        }
       } catch {
         localStorage.removeItem('medifind_user');
-        localStorage.removeItem('medifind_token');
+      } finally {
+        if (active) setIsLoading(false);
       }
-    }
-    setIsLoading(false);
+    };
+
+    void restoreSession();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const persistSession = (sessionUser: User, accessToken: string) => {
