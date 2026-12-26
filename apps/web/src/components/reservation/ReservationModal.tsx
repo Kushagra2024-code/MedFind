@@ -1,10 +1,15 @@
 import React, { useState } from 'react';
 import { Clock, ShieldCheck, X, Check, Building2, AlertCircle } from 'lucide-react';
 import { PriceCell } from '../ui/PriceCell';
+import { apiClient } from '../../lib/api';
+
+const IS_DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true';
 
 interface ReservationModalProps {
   isOpen: boolean;
   onClose: () => void;
+  pharmacyId?: string;
+  medicineId?: string;
   medicineName: string;
   pharmacyName: string;
   pricePaise: number;
@@ -13,6 +18,8 @@ interface ReservationModalProps {
 export const ReservationModal: React.FC<ReservationModalProps> = ({
   isOpen,
   onClose,
+  pharmacyId,
+  medicineId,
   medicineName,
   pharmacyName,
   pricePaise,
@@ -20,19 +27,73 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
   const [quantity, setQuantity] = useState(1);
   const [patientName, setPatientName] = useState('');
   const [phone, setPhone] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [confirmedCode, setConfirmedCode] = useState<string | null>(null);
+  const [confirmedPharmacyName, setConfirmedPharmacyName] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Generate a random 6-character pickup verification code
-    const randomCode = 'MF-' + Math.floor(1000 + Math.random() * 9000);
-    setConfirmedCode(randomCode);
+    setErrorMsg(null);
+    setIsSubmitting(true);
+
+    try {
+      let targetPharmacyId = pharmacyId;
+
+      if (!targetPharmacyId && medicineId) {
+        try {
+          const nearby = await apiClient.get<{
+            pharmacies?: Array<{ id: string; name?: string }>;
+          }>(
+            `/pharmacies/nearby?medicineId=${encodeURIComponent(medicineId)}&lat=26.8467&lng=80.9462&radius_m=50000&inStockOnly=true&limit=1`
+          );
+          targetPharmacyId = nearby.pharmacies?.[0]?.id;
+        } catch {
+          // Handled below if targetPharmacyId stays unset
+        }
+      }
+
+      if (!targetPharmacyId) {
+        if (IS_DEMO_MODE) {
+          setConfirmedCode('MF-' + Math.floor(1000 + Math.random() * 9000));
+          setConfirmedPharmacyName(pharmacyName);
+          return;
+        }
+        throw new Error('No live partner pharmacy selected. Use "Find Stock" to choose an in-stock pharmacy.');
+      }
+
+      const res = await apiClient.post<{ holdCode?: string; pharmacyName?: string }>(
+        '/reservations',
+        {
+          pharmacyId: targetPharmacyId,
+          ...(medicineId ? { medicineId } : {}),
+          medicineName: medicineName || 'Prescribed Medicine',
+          quantity,
+          patientName: patientName.trim(),
+          patientPhone: phone.trim(),
+        }
+      );
+
+      setConfirmedCode(res.holdCode || 'MF-' + Math.floor(1000 + Math.random() * 9000));
+      setConfirmedPharmacyName(res.pharmacyName || pharmacyName);
+    } catch (err: unknown) {
+      if (IS_DEMO_MODE) {
+        setConfirmedCode('MF-' + Math.floor(1000 + Math.random() * 9000));
+        setConfirmedPharmacyName(pharmacyName);
+      } else {
+        setErrorMsg(err instanceof Error ? err.message : 'Unable to place 3-hour hold reservation.');
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleReset = () => {
     setConfirmedCode(null);
+    setConfirmedPharmacyName(null);
+    setErrorMsg(null);
     setPatientName('');
     setPhone('');
     setQuantity(1);
@@ -89,6 +150,13 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
               </div>
             </div>
 
+            {errorMsg && (
+              <div role="alert" className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+                <span>{errorMsg}</span>
+              </div>
+            )}
+
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
                 <label htmlFor="res-qty" className="block text-xs font-semibold text-slate-700 mb-1">
@@ -131,7 +199,7 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
                   type="tel"
                   required
                   placeholder="10-digit mobile number"
-                  pattern="[0-9]{10}"
+                  pattern="[6-9][0-9]{9}"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   className="w-full h-11 px-3 rounded-xl border border-slate-300 bg-white text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
@@ -147,9 +215,10 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
 
               <button
                 type="submit"
-                className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow transition-colors min-h-[44px]"
+                disabled={isSubmitting}
+                className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow transition-colors min-h-[44px] disabled:opacity-60"
               >
-                Confirm Hold Request
+                {isSubmitting ? 'Confirming Hold...' : 'Confirm Hold Request'}
               </button>
             </form>
           </div>
@@ -164,7 +233,7 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
             </h3>
 
             <p className="text-xs text-slate-600 max-w-xs mx-auto">
-              Your pickup reservation has been sent to <strong>{pharmacyName}</strong>. Show this pickup code at the counter:
+              Your pickup reservation has been sent to <strong>{confirmedPharmacyName || pharmacyName}</strong>. Show this pickup code at the counter:
             </p>
 
             <div className="p-4 rounded-2xl bg-slate-900 text-white font-mono text-2xl font-bold tracking-widest inline-block shadow-md">

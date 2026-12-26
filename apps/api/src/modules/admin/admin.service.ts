@@ -1,5 +1,6 @@
 import { prisma } from '@medifind/db';
 import { UserRole, VerifyStatus } from '@medifind/shared';
+import { enqueueJob } from '../../lib/queue.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import { auditService } from '../audit/audit.service.js';
 
@@ -28,8 +29,17 @@ export class AdminService {
     notes?: string,
     ipAddress?: string
   ) {
-    const existing = await prisma.pharmacy.findUnique({
-      where: { id: pharmacyId },
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(pharmacyId)) {
+      throw new AppError('Invalid pharmacyId format', 400);
+    }
+
+    const existing = await prisma.pharmacy.findFirst({
+      where: { id: pharmacyId, deletedAt: null },
+      include: {
+        members: {
+          select: { userId: true },
+        },
+      },
     });
 
     if (!existing) {
@@ -40,7 +50,7 @@ export class AdminService {
       where: { id: pharmacyId },
       data: {
         verifyStatus: status as any,
-        verifiedAt: new Date(),
+        verifiedAt: status === VerifyStatus.VERIFIED ? new Date() : null,
         verifiedBy: adminId,
       },
     });
@@ -55,6 +65,21 @@ export class AdminService {
       after: { verifyStatus: status, notes },
       ipAddress,
     });
+
+    const isVerified = status === VerifyStatus.VERIFIED;
+    for (const member of existing.members) {
+      void enqueueJob('notify.send', {
+        userId: member.userId,
+        type: 'PHARMACY_VERIFICATION',
+        title: isVerified
+          ? `Pharmacy verified: ${existing.name}`
+          : `Pharmacy verification update: ${existing.name}`,
+        message: isVerified
+          ? 'Your pharmacy has been approved by MediFind administration and can now publish live inventory.'
+          : `Your pharmacy verification status is ${status}.${notes ? ` Note: ${notes}` : ''}`,
+        channels: ['IN_APP', 'EMAIL'],
+      });
+    }
 
     return updated;
   }

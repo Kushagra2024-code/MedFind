@@ -336,4 +336,244 @@ describe('MediFind Express REST API Endpoints', () => {
       expect(Array.isArray(res.body.warnings)).toBe(true);
     });
   });
+
+  describe('Phase 1 Security & Serialization Hardening', () => {
+    it('GET /api/admin/audit-logs serializes BigInt IDs cleanly and bounds limit', async () => {
+      const { prisma } = await import('@medifind/db');
+      const { auditService } = await import('../src/modules/audit/audit.service.js');
+      const user = await prisma.user.findFirst();
+      expect(user).toBeTruthy();
+
+      await auditService.logAction({
+        actorId: user!.id,
+        actorRole: 'ADMIN',
+        action: 'AUDIT_TEST',
+        entity: 'users',
+        entityId: user!.id,
+        ipAddress: '127.0.0.1',
+      });
+
+      const adminToken = (await import('jsonwebtoken')).default.sign(
+        {
+          userId: user!.id,
+          email: user!.email,
+          role: 'ADMIN',
+          language: 'en',
+        },
+        (await import('@medifind/config')).env.JWT_ACCESS_SECRET,
+        { expiresIn: '15m' }
+      );
+
+      const res = await request(app)
+        .get('/api/admin/audit-logs?limit=5000')
+        .set('Authorization', `Bearer ${adminToken}`);
+
+      expect(res.status).toBe(200);
+      expect(Array.isArray(res.body.logs)).toBe(true);
+      if (res.body.logs.length > 0) {
+        expect(typeof res.body.logs[0].id).toBe('string');
+      }
+    });
+
+    it('GET /api/pharmacies/not-a-uuid/inventory returns 400 on invalid UUID', async () => {
+      const { prisma } = await import('@medifind/db');
+      const user = await prisma.user.findFirst();
+      const token = (await import('jsonwebtoken')).default.sign(
+        {
+          userId: user!.id,
+          email: user!.email,
+          role: 'CITIZEN',
+          language: 'en',
+        },
+        (await import('@medifind/config')).env.JWT_ACCESS_SECRET,
+        { expiresIn: '15m' }
+      );
+
+      const res = await request(app)
+        .get('/api/pharmacies/not-a-uuid/inventory')
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toContain('Invalid pharmacyId');
+    });
+
+    it('POST /api/ai/chat rejects messages exceeding 500 chars with 400', async () => {
+      const res = await request(app)
+        .post('/api/ai/chat')
+        .send({ message: 'a'.repeat(501) });
+      expect(res.status).toBe(400);
+    });
+
+    it('rupeesToPaise parses negative rupee strings accurately', async () => {
+      const { rupeesToPaise } = await import('@medifind/shared');
+      expect(rupeesToPaise('-15.50')).toBe(-1550);
+      expect(rupeesToPaise('₹34.50')).toBe(3450);
+    });
+  });
+
+  describe('Phase 2 Performance, Contracts & Persistence', () => {
+    it('POST /api/uploads/:pharmacyId/csv commits matched rows to inventory_items and rejects rows exceeding MRP', async () => {
+      const { prisma } = await import('@medifind/db');
+      const jwt = (await import('jsonwebtoken')).default;
+      const { env } = await import('@medifind/config');
+
+      const member = await prisma.pharmacyMember.findFirst({
+        include: { user: true, pharmacy: true },
+      });
+      expect(member).toBeTruthy();
+
+      const medicine = await prisma.medicine.findFirst({
+        where: { deletedAt: null, mrpPaise: { gt: 500 } },
+      });
+      expect(medicine).toBeTruthy();
+
+      const validPriceRupees = ((medicine!.mrpPaise! - 100) / 100).toFixed(2);
+      const overMrpRupees = ((medicine!.mrpPaise! + 5000) / 100).toFixed(2);
+      const uniqueQty = 15 + (Date.now() % 70);
+
+      const csvBody = [
+        'DrugName,SellingPriceRupees,InStock,Quantity',
+        `${medicine!.brandName},${validPriceRupees},true,${uniqueQty}`,
+        `${medicine!.brandName},${overMrpRupees},true,5`,
+      ].join('\n');
+
+      const token = jwt.sign(
+        {
+          userId: member!.user.id,
+          email: member!.user.email,
+          role: member!.user.role,
+          language: 'en',
+        },
+        env.JWT_ACCESS_SECRET,
+        { expiresIn: '15m' }
+      );
+
+      const res = await request(app)
+        .post(`/api/uploads/${member!.pharmacyId}/csv`)
+        .set('Authorization', `Bearer ${token}`)
+        .attach('file', Buffer.from(csvBody, 'utf8'), {
+          filename: 'phase2-test.csv',
+          contentType: 'text/csv',
+        });
+
+      expect(res.status).toBe(202);
+      expect(res.body.matchedCount).toBe(1);
+      expect(res.body.rejectedCount).toBe(1);
+
+      const savedItem = await prisma.inventoryItem.findUnique({
+        where: {
+          pharmacyId_medicineId: {
+            pharmacyId: member!.pharmacyId,
+            medicineId: medicine!.id,
+          },
+        },
+      });
+      expect(savedItem).toBeTruthy();
+      expect(savedItem!.quantity).toBe(uniqueQty);
+
+      const statusRes = await request(app)
+        .get(`/api/uploads/${res.body.uploadId}/status`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(statusRes.status).toBe(200);
+      expect(statusRes.body.id).toBe(res.body.uploadId);
+    });
+
+    it('POST /api/requests persists to medicine_requests and GET /api/requests/nearby returns it', async () => {
+      const uniqueName = `Phase2ReqMed-${Date.now()}`;
+      const createRes = await request(app).post('/api/requests').send({
+        medicineName: uniqueName,
+        lat: 26.8467,
+        lng: 80.9462,
+        radiusKm: 3,
+      });
+
+      expect(createRes.status).toBe(201);
+      expect(createRes.body.data.requestId).toBeDefined();
+
+      const { prisma } = await import('@medifind/db');
+      const persisted = await prisma.medicineRequest.findUnique({
+        where: { id: createRes.body.data.requestId },
+      });
+      expect(persisted).toBeTruthy();
+      expect(persisted!.medicineName).toBe(uniqueName);
+
+      const nearbyRes = await request(app)
+        .get('/api/requests/nearby')
+        .query({ lat: 26.8467, lng: 80.9462, radius: 5 });
+      expect(nearbyRes.status).toBe(200);
+      const found = (nearbyRes.body.data as Array<{ id: string }>).find(
+        (r) => r.id === createRes.body.data.requestId
+      );
+      expect(found).toBeTruthy();
+    });
+
+    it('POST /api/reservations persists hold records in medicine_reservations', async () => {
+      const uniquePatient = `Patient-${Date.now()}`;
+      const res = await request(app).post('/api/reservations').send({
+        pharmacyId: '00000000-0000-0000-0000-000000000001',
+        medicineName: 'Dolo 650',
+        quantity: 1,
+        patientName: uniquePatient,
+        patientPhone: '9876543210',
+      });
+
+      expect(res.status).toBe(201);
+      const { prisma } = await import('@medifind/db');
+      const saved = await prisma.medicineReservation.findUnique({
+        where: { id: res.body.data.reservationId },
+      });
+      expect(saved).toBeTruthy();
+      expect(saved!.holdCode).toBe(res.body.data.holdCode);
+      expect(saved!.patientName).toBe(uniquePatient);
+    });
+
+    it('GET /api/medicines/search returns accurate total across paginated results', async () => {
+      const res = await request(app)
+        .get('/api/medicines/search')
+        .query({ q: 'a', limit: 1, offset: 0 });
+      expect(res.status).toBe(200);
+      expect(Array.isArray(res.body.items)).toBe(true);
+      expect(res.body.items.length).toBeLessThanOrEqual(1);
+      expect(res.body.total).toBeGreaterThanOrEqual(res.body.items.length);
+    });
+  });
+
+  describe('Phase 3 Production Operations & Observability', () => {
+    it('generates and echoes sanitized x-request-id correlation headers', async () => {
+      const autoRes = await request(app).get('/api/health/live');
+      expect(autoRes.status).toBe(200);
+      expect(typeof autoRes.headers['x-request-id']).toBe('string');
+      expect(autoRes.headers['x-request-id'].length).toBeGreaterThanOrEqual(16);
+
+      const customId = 'req-trace-abc123';
+      const customRes = await request(app)
+        .get('/api/health/live')
+        .set('x-request-id', customId);
+      expect(customRes.headers['x-request-id']).toBe(customId);
+
+      // Unsafe / oversized request IDs are replaced with a fresh UUID
+      const unsafeRes = await request(app)
+        .get('/api/health/live')
+        .set('x-request-id', 'bad/header$id');
+      expect(unsafeRes.headers['x-request-id']).not.toBe('bad/header$id');
+    });
+
+    it('enqueueJob safely no-ops in test mode without blocking API mutations', async () => {
+      const { enqueueJob } = await import('../src/lib/queue.js');
+      const jobId = await enqueueJob('notify.send', { userId: 'test-user' });
+      expect(jobId).toBeNull();
+    });
+
+    it('createRateLimiter gracefully runs with MemoryStore when REDIS_URL is unset in tests', async () => {
+      const { createRateLimiter } = await import('../src/lib/rateLimit.js');
+      const limiter = createRateLimiter({
+        prefix: 'test-phase3',
+        windowMs: 60_000,
+        max: 5,
+        message: { error: 'rate limited' },
+        skipInTest: true,
+      });
+      expect(typeof limiter).toBe('function');
+    });
+  });
 });

@@ -11,11 +11,17 @@ import {
 
 const RAW_BASE_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '');
 const BASE_URL = RAW_BASE_URL.endsWith('/api') ? RAW_BASE_URL : `${RAW_BASE_URL}/api`;
+const IS_DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true';
+
+type RefreshSubscriber = {
+  resolve: (token: string) => void;
+  reject: (err: Error) => void;
+};
 
 class ApiClient {
   private token: string | null = null;
   private isRefreshing = false;
-  private refreshSubscribers: ((token: string) => void)[] = [];
+  private refreshSubscribers: RefreshSubscriber[] = [];
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -39,12 +45,17 @@ class ApiClient {
   }
 
   private onTokenRefreshed(token: string) {
-    this.refreshSubscribers.forEach((cb) => cb(token));
+    this.refreshSubscribers.forEach((sub) => sub.resolve(token));
     this.refreshSubscribers = [];
   }
 
-  private addRefreshSubscriber(cb: (token: string) => void) {
-    this.refreshSubscribers.push(cb);
+  private onRefreshFailed(err: Error) {
+    this.refreshSubscribers.forEach((sub) => sub.reject(err));
+    this.refreshSubscribers = [];
+  }
+
+  private addRefreshSubscriber(sub: RefreshSubscriber) {
+    this.refreshSubscribers.push(sub);
   }
 
   private async tryRefreshToken(): Promise<string | null> {
@@ -116,17 +127,28 @@ class ApiClient {
             }
             return retryResponse.json();
           }
+
+          const authErr = new Error('Session expired. Please sign in again.');
+          this.onRefreshFailed(authErr);
+          throw authErr;
         } else {
           // Wait for refresh to complete
           return new Promise<T>((resolve, reject) => {
-            this.addRefreshSubscriber(async (newToken) => {
-              headers['Authorization'] = `Bearer ${newToken}`;
-              try {
-                const res = await fetch(url, { ...fetchOptions, headers });
-                resolve(res.json());
-              } catch (err) {
-                reject(err);
-              }
+            this.addRefreshSubscriber({
+              resolve: async (newToken) => {
+                headers['Authorization'] = `Bearer ${newToken}`;
+                try {
+                  const res = await fetch(url, { ...fetchOptions, headers });
+                  if (!res.ok) {
+                    reject(new Error(`API Error: ${res.statusText}`));
+                    return;
+                  }
+                  resolve(res.json());
+                } catch (err) {
+                  reject(err);
+                }
+              },
+              reject,
             });
           });
         }
@@ -146,12 +168,14 @@ class ApiClient {
       return response.json();
     } catch (err) {
       if (
+        !IS_DEMO_MODE ||
         endpoint.includes('/uploads/') ||
-        endpoint.includes('/ai/extract-prescription')
+        endpoint.includes('/ai/extract-prescription') ||
+        endpoint.includes('/auth/')
       ) {
         throw err;
       }
-      // Offline/demo fallback handler
+      // Demo fallback handler only when VITE_DEMO_MODE === 'true'
       return this.handleFallback<T>(endpoint, options);
     }
   }
@@ -190,22 +214,28 @@ class ApiClient {
       return { pharmacies: MOCK_PHARMACIES } as unknown as T;
     }
 
-    // 4. Pharmacy inventory: /api/pharmacy/inventory
-    if (endpoint.includes('/pharmacy/inventory')) {
+    // 4. Pharmacy inventory: /api/pharmacies/:pharmacyId/inventory (or legacy demo /pharmacy/inventory)
+    if (endpoint.includes('/inventory')) {
       if (options.method === 'PATCH' || options.method === 'PUT') {
         return { success: true } as unknown as T;
       }
       return { inventory: MOCK_INVENTORY } as unknown as T;
     }
 
-    // 5. Verification queue: /api/admin/verifications
-    if (endpoint.includes('/admin/verifications')) {
-      return { queue: MOCK_VERIFICATIONS } as unknown as T;
+    // 5. Verification queue: /api/admin/pharmacies/pending & /verify
+    if (endpoint.includes('/admin/pharmacies') || endpoint.includes('/admin/verifications')) {
+      if (options.method === 'POST' || options.method === 'PATCH') {
+        return { success: true } as unknown as T;
+      }
+      return { pharmacies: [], queue: MOCK_VERIFICATIONS, demoQueue: MOCK_VERIFICATIONS } as unknown as T;
     }
 
-    // 6. Reviewer tasks: /api/admin/reviews
-    if (endpoint.includes('/admin/reviews')) {
-      return { tasks: MOCK_REVIEW_TASKS } as unknown as T;
+    // 6. Reviewer tasks: /api/reviews/tasks
+    if (endpoint.includes('/reviews/tasks') || endpoint.includes('/admin/reviews')) {
+      if (options.method === 'POST') {
+        return { success: true } as unknown as T;
+      }
+      return { tasks: [], demoTasks: MOCK_REVIEW_TASKS } as unknown as T;
     }
 
     // 7. Schemes: /api/schemes

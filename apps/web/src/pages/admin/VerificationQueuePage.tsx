@@ -1,14 +1,50 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   CheckCircle2,
   XCircle,
   FileText,
   ExternalLink,
+  AlertCircle,
 } from 'lucide-react';
 import { PharmacyVerificationItem } from '../../types';
 import { MOCK_VERIFICATIONS } from '../../lib/mockData';
 import { apiClient } from '../../lib/api';
+
+const IS_DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true';
+
+interface BackendPendingPharmacy {
+  id: string;
+  name: string;
+  addressLine?: string | null;
+  district?: string | null;
+  state?: string | null;
+  pincode?: string | null;
+  phone?: string | null;
+  drugLicenceNo?: string | null;
+  verifyStatus?: 'PENDING' | 'VERIFIED' | 'REJECTED';
+  createdAt?: string;
+  documents?: Array<{ fileUrl?: string | null }>;
+  members?: Array<{ user?: { fullName?: string | null; email?: string | null } | null }>;
+}
+
+function mapPendingPharmacy(p: BackendPendingPharmacy): PharmacyVerificationItem {
+  return {
+    id: p.id,
+    pharmacyName: p.name,
+    ownerName: p.members?.[0]?.user?.fullName || p.name,
+    email: p.members?.[0]?.user?.email || '',
+    phone: p.phone || '',
+    address: [p.addressLine, p.district, p.state].filter(Boolean).join(', '),
+    pincode: p.pincode || '',
+    lat: 0,
+    lng: 0,
+    licenceNumber: p.drugLicenceNo || 'Pending',
+    licenceDocUrl: p.documents?.[0]?.fileUrl || '',
+    submittedAt: p.createdAt || new Date().toISOString(),
+    status: p.verifyStatus || 'PENDING',
+  };
+}
 
 function getSafeDocumentUrl(url?: string): string | null {
   if (!url) return null;
@@ -27,20 +63,56 @@ function getSafeDocumentUrl(url?: string): string | null {
 
 export const VerificationQueuePage: React.FC = () => {
   const { t } = useTranslation();
-  const [items, setItems] = useState<PharmacyVerificationItem[]>(MOCK_VERIFICATIONS);
+  const [items, setItems] = useState<PharmacyVerificationItem[]>(IS_DEMO_MODE ? MOCK_VERIFICATIONS : []);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectionReason, setRejectionReason] = useState<string>('');
   const [feedbackNotice, setFeedbackNotice] = useState<string | null>(null);
 
+  useEffect(() => {
+    let active = true;
+    const loadPending = async () => {
+      setIsLoading(true);
+      setErrorMsg(null);
+      try {
+        const res = await apiClient.get<{
+          pharmacies?: BackendPendingPharmacy[];
+          demoQueue?: PharmacyVerificationItem[];
+        }>('/admin/pharmacies/pending');
+        if (!active) return;
+        if (Array.isArray(res.demoQueue) && IS_DEMO_MODE && (!res.pharmacies || res.pharmacies.length === 0)) {
+          setItems(res.demoQueue);
+        } else {
+          setItems((res.pharmacies || []).map(mapPendingPharmacy));
+        }
+      } catch (err: unknown) {
+        if (!active) return;
+        if (IS_DEMO_MODE) {
+          setItems(MOCK_VERIFICATIONS);
+        } else {
+          setErrorMsg(err instanceof Error ? err.message : 'Failed to load pending pharmacy applications.');
+        }
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    };
+    void loadPending();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const handleApprove = async (id: string, name: string) => {
+    setErrorMsg(null);
     try {
-      await apiClient.patch(`/admin/verifications/${id}`, { status: 'VERIFIED' });
-    } catch {
-      // offline fallback
+      await apiClient.post(`/admin/pharmacies/${id}/verify`, { verifyStatus: 'VERIFIED' });
+      setItems((prev) => prev.filter((item) => item.id !== id));
+      setFeedbackNotice(`Approved pharmacy: ${name}`);
+      setTimeout(() => setFeedbackNotice(null), 3000);
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to approve pharmacy.');
     }
-    setItems((prev) => prev.filter((item) => item.id !== id));
-    setFeedbackNotice(`Approved pharmacy: ${name}`);
-    setTimeout(() => setFeedbackNotice(null), 3000);
   };
 
   const openRejectModal = (id: string) => {
@@ -50,21 +122,20 @@ export const VerificationQueuePage: React.FC = () => {
 
   const handleRejectConfirm = async () => {
     if (!rejectingId || !rejectionReason.trim()) return;
-
+    setErrorMsg(null);
     try {
-      await apiClient.patch(`/admin/verifications/${rejectingId}`, {
-        status: 'REJECTED',
-        rejectionReason: rejectionReason.trim(),
+      await apiClient.post(`/admin/pharmacies/${rejectingId}/verify`, {
+        verifyStatus: 'REJECTED',
+        notes: rejectionReason.trim(),
       });
-    } catch {
-      // offline fallback
+      setItems((prev) => prev.filter((item) => item.id !== rejectingId));
+      setFeedbackNotice('Pharmacy application rejected with reason logged.');
+      setRejectingId(null);
+      setRejectionReason('');
+      setTimeout(() => setFeedbackNotice(null), 3000);
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to reject pharmacy application.');
     }
-
-    setItems((prev) => prev.filter((item) => item.id !== rejectingId));
-    setFeedbackNotice('Pharmacy application rejected with reason logged.');
-    setRejectingId(null);
-    setRejectionReason('');
-    setTimeout(() => setFeedbackNotice(null), 3000);
   };
 
   return (
@@ -86,6 +157,13 @@ export const VerificationQueuePage: React.FC = () => {
         </div>
       </div>
 
+      {errorMsg && (
+        <div role="alert" className="p-4 bg-red-50 border border-red-200 text-red-800 rounded-xl flex items-center gap-2">
+          <AlertCircle className="w-5 h-5 text-red-600 shrink-0" aria-hidden="true" />
+          <span className="text-sm font-semibold">{errorMsg}</span>
+        </div>
+      )}
+
       {feedbackNotice && (
         <div role="status" className="p-4 bg-emerald-50 border border-emerald-300 text-emerald-800 rounded-xl flex items-center gap-2">
           <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" aria-hidden="true" />
@@ -94,7 +172,11 @@ export const VerificationQueuePage: React.FC = () => {
       )}
 
       {/* Queue items */}
-      {items.length === 0 ? (
+      {isLoading ? (
+        <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center text-slate-500">
+          Loading pending pharmacy verification requests...
+        </div>
+      ) : items.length === 0 ? (
         <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center text-slate-500">
           <CheckCircle2 className="w-12 h-12 text-emerald-600 mx-auto mb-3" aria-hidden="true" />
           <h2 className="text-lg font-bold text-slate-900 mb-1">Queue Clear</h2>

@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
+import { logger } from '../lib/logger.js';
 
 export class AppError extends Error {
   public statusCode: number;
@@ -15,7 +16,7 @@ export class AppError extends Error {
 
 export function errorHandler(
   err: unknown,
-  _req: Request,
+  req: Request,
   res: Response,
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   _next: NextFunction
@@ -23,7 +24,9 @@ export function errorHandler(
   if (err instanceof AppError) {
     res.status(err.statusCode).json({
       error: err.message,
-      details: err.details,
+      ...(process.env.NODE_ENV !== 'production' && err.details !== undefined
+        ? { details: err.details }
+        : {}),
     });
     return;
   }
@@ -49,10 +52,15 @@ export function errorHandler(
     return;
   }
 
-  // eslint-disable-next-line no-console
-  console.error('Unhandled internal server error:', err);
+  logger.error('unhandled_server_error', {
+    reqId: req.requestId,
+    method: req.method,
+    path: req.originalUrl.split('?')[0],
+    error: err instanceof Error ? err.message : String(err),
+  });
 
   res.status(500).json({
     error: 'Internal server error',
+    ...(req.requestId ? { requestId: req.requestId } : {}),
   });
 }

@@ -1,24 +1,23 @@
 import { Router } from 'express';
-import rateLimit from 'express-rate-limit';
 import {
   GoogleAuthSchema,
   LoginSchema,
   RefreshTokenSchema,
   RegisterSchema,
 } from '@medifind/shared';
+import { createRateLimiter } from '../../lib/rateLimit.js';
 import { validateBody } from '../../middleware/validate.js';
 import { authController } from './auth.controller.js';
 
 export const authRouter: Router = Router();
 
 // Dedicated strict rate limiter on sensitive authentication endpoints to prevent brute-force attacks
-const authLimiter = rateLimit({
+const authLimiter = createRateLimiter({
+  prefix: 'auth',
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 15, // max 15 requests per IP
-  standardHeaders: true,
-  legacyHeaders: false,
   message: { error: 'Too many authentication attempts, please try again in 15 minutes.' },
-  skip: () => process.env.NODE_ENV === 'test',
+  skipInTest: true,
 });
 
 authRouter.post(

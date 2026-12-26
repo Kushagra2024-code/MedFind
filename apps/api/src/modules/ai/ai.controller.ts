@@ -30,15 +30,20 @@ const extractPrescriptionSchema = z.object({
   documentKind: z.enum(['STRIP', 'PRESCRIPTION']).default('STRIP'),
 });
 
+const intentRequestSchema = z.object({
+  query: z.string().trim().min(1).max(500),
+});
+
 const chatRequestSchema = z.object({
-  message: z.string().min(1),
+  message: z.string().trim().min(1).max(500),
   history: z
     .array(
       z.object({
         role: z.enum(['user', 'assistant']),
-        content: z.string(),
+        content: z.string().max(500),
       })
     )
+    .max(10)
     .optional(),
   context: z
     .object({
@@ -52,12 +57,12 @@ const chatRequestSchema = z.object({
 export class AiController {
   async getIntent(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { query } = req.body;
-      if (!query || typeof query !== 'string') {
-        res.status(400).json({ error: 'Query string is required in request body.' });
+      const parsed = intentRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Query string (1-500 chars) is required in request body.' });
         return;
       }
-      const result = await aiService.getIntent(query);
+      const result = await aiService.getIntent(parsed.data.query);
       res.json(result);
     } catch (err) {
       next(err);

@@ -19,6 +19,8 @@ export async function requestsBroadcastHandler(job: { data: RequestsBroadcastJob
       SELECT id, name
       FROM pharmacies
       WHERE verify_status = 'VERIFIED'
+        AND deleted_at IS NULL
+        AND location IS NOT NULL
         AND ST_DWithin(
           location,
           ST_SetSRID(ST_MakePoint(${fuzzedLng}, ${fuzzedLat}), 4326)::geography,

@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { env } from '@medifind/config';
 import { prisma } from '@medifind/db';
 import { UserRole } from '@medifind/shared';
 
@@ -16,11 +17,11 @@ export interface AuditLogEntry {
 export class AuditService {
   /**
    * Writes an immutable audit log entry.
-   * IP address is cryptographically hashed with SHA-256 for privacy compliance.
+   * IP address is hashed with HMAC-SHA256 keyed with a server secret for privacy compliance.
    */
   async logAction(entry: AuditLogEntry): Promise<void> {
     const ipHash = entry.ipAddress
-      ? crypto.createHash('sha256').update(entry.ipAddress).digest('hex')
+      ? crypto.createHmac('sha256', env.JWT_SECRET).update(entry.ipAddress).digest('hex')
       : null;
 
     await prisma.auditLog.create({

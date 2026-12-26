@@ -241,12 +241,12 @@ describe('Equivalence Engine - compare()', () => {
     expect(res.reasons).toContain('STRENGTH_DIFFERS');
   });
 
-  it('8. IR vs SR => B (RELEASE_PROFILE_DIFFERS)', () => {
+  it('8. IR vs SR => C (RELEASE_PROFILE_DIFFERS)', () => {
     const ref = createSig({ release: 'IR' });
     const cand = createSig({ release: 'SR' });
 
     const res = compare(ref, cand, baseApprovedContext);
-    expect(res.tier).toBe('B');
+    expect(res.tier).toBe('C');
     expect(res.reasons).toContain('RELEASE_PROFILE_DIFFERS');
   });
 
@@ -302,7 +302,7 @@ describe('Equivalence Engine - compare()', () => {
     expect(res.reasons).toContain('NTI_REQUIRES_REVIEW');
   });
 
-  it('13. never-interchange policy => B (NEVER_INTERCHANGE)', () => {
+  it('13. never-interchange policy => C (NEVER_INTERCHANGE)', () => {
     const neverCtx: RuleContext = {
       ...baseApprovedContext,
       policy: (ingId) => (ingId === 1 ? { nti: false, neverInterchange: true } : null),
@@ -312,7 +312,7 @@ describe('Equivalence Engine - compare()', () => {
     const cand = createSig();
     const res = compare(ref, cand, neverCtx);
 
-    expect(res.tier).toBe('B');
+    expect(res.tier).toBe('C');
     expect(res.reasons).toContain('NEVER_INTERCHANGE');
   });
 
@@ -429,5 +429,64 @@ describe('Equivalence Engine - compare()', () => {
       expect(err.fields).toContain('releaseProfile');
       expect(err.fields).toContain('compositions');
     }
+  });
+
+  it('19. preserves canonical unit: 500 IU vs 500 mg => C (STRENGTH_DIFFERS)', () => {
+    const iuSig = toSignature({
+      formClass: 'TABLET',
+      releaseProfile: 'IR',
+      route: 'ORAL',
+      compositions: [
+        {
+          ingredientId: 1,
+          saltFormId: null,
+          strengthValue: '500',
+          strengthUnit: 'IU',
+        },
+      ],
+    });
+    const mgSig = toSignature({
+      formClass: 'TABLET',
+      releaseProfile: 'IR',
+      route: 'ORAL',
+      compositions: [
+        {
+          ingredientId: 1,
+          saltFormId: null,
+          strengthValue: '500',
+          strengthUnit: 'mg',
+        },
+      ],
+    });
+
+    expect('error' in iuSig || 'error' in mgSig).toBe(false);
+    if (!('error' in iuSig) && !('error' in mgSig)) {
+      expect(iuSig.parts[0].strengthUnit).toBe('iu');
+      expect(mgSig.parts[0].strengthUnit).toBe('mg');
+      expect(equivalenceKey(iuSig)).not.toBe(equivalenceKey(mgSig));
+
+      const res = compare(iuSig, mgSig, baseApprovedContext);
+      expect(res.tier).toBe('C');
+      expect(res.reasons).toContain('STRENGTH_DIFFERS');
+    }
+  });
+
+  it('20. requireSameManufacturer policy blocks cross-manufacturer substitution as C', () => {
+    const sameMfgCtx: RuleContext = {
+      ...baseApprovedContext,
+      policy: (ingId) =>
+        ingId === 1 ? { nti: false, neverInterchange: false, requireSameManufacturer: true } : null,
+    };
+
+    const ref = createSig({ manufacturerId: 'mfg-1' });
+    const diffCand = createSig({ manufacturerId: 'mfg-2' });
+    const sameCand = createSig({ manufacturerId: 'mfg-1' });
+
+    const blocked = compare(ref, diffCand, sameMfgCtx);
+    expect(blocked.tier).toBe('C');
+    expect(blocked.reasons).toContain('MANUFACTURER_DIFFERS');
+
+    const allowed = compare(ref, sameCand, sameMfgCtx);
+    expect(allowed.tier).toBe('A');
   });
 });

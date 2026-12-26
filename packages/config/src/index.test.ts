@@ -47,11 +47,23 @@ describe('@medifind/config', () => {
     ).toThrowError(/Invalid environment configuration/);
   });
 
+  it('fails fast in production mode when JWT_ACCESS_SECRET uses dev default or is short', () => {
+    expect(() =>
+      validateConfig({
+        NODE_ENV: 'production',
+        DATABASE_URL: 'postgresql://prod_user:strongpassword@db.production.medifind.internal:5432/medifind_prod?sslmode=require',
+        JWT_SECRET: 'a-super-secure-production-jwt-secret-string-at-least-32-chars',
+        JWT_REFRESH_SECRET: 'a-super-secure-production-refresh-secret-at-least-32-chars',
+      })
+    ).toThrowError(/JWT_ACCESS_SECRET/);
+  });
+
   it('passes in production mode when valid production secrets are provided', () => {
     const prodConfig = validateConfig({
       NODE_ENV: 'production',
       DATABASE_URL: 'postgresql://prod_user:strongpassword@db.production.medifind.internal:5432/medifind_prod?sslmode=require',
       JWT_SECRET: 'a-super-secure-production-jwt-secret-string-at-least-32-chars',
+      JWT_ACCESS_SECRET: 'a-super-secure-production-access-secret-at-least-32-chars',
       JWT_REFRESH_SECRET: 'a-super-secure-production-refresh-secret-at-least-32-chars',
     });
 

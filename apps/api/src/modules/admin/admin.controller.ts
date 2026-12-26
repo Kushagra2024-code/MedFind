@@ -34,7 +34,10 @@ export class AdminController {
 
   async getAuditLogs(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : 50;
+      const rawLimit = req.query.limit !== undefined ? Number(req.query.limit) : 50;
+      const limit = Number.isFinite(rawLimit)
+        ? Math.min(Math.max(Math.trunc(rawLimit), 1), 200)
+        : 50;
       const logs = await adminService.getAuditLogs(limit);
       res.json({ logs, total: logs.length });
     } catch (err) {

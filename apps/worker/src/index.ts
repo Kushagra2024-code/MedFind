@@ -1,5 +1,6 @@
 import PgBoss from 'pg-boss';
 import { env } from '@medifind/config';
+import { prisma } from '@medifind/db';
 import { analyticsRollupHandler } from './jobs/analytics.rollup.js';
 import { equivalenceRecomputeHandler } from './jobs/equivalence.recompute.js';
 import { importOfficialPricesHandler } from './jobs/import.officialPrices.js';
@@ -66,7 +67,7 @@ export async function startWorker() {
     const shutdown = async () => {
       // eslint-disable-next-line no-console
       console.info('Gracefully stopping pg-boss worker...');
-      await boss.stop();
+      await Promise.allSettled([boss.stop(), prisma.$disconnect()]);
       process.exit(0);
     };
 

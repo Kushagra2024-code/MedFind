@@ -1,5 +1,5 @@
 import { prisma } from '@medifind/db';
-import { PriceSource } from '@medifind/shared';
+import { PriceSource, VerifyStatus } from '@medifind/shared';
 import { AppError } from '../../middleware/errorHandler.js';
 
 export interface PricePoint {
@@ -69,12 +69,16 @@ export class PricesService {
       });
     }
 
-    // 3. Store Reported Prices
+    // 3. Store Reported Prices (VERIFIED active pharmacies only)
     const storeInventories = await prisma.inventoryItem.findMany({
       where: {
         medicineId,
         status: { in: ['IN_STOCK', 'LOW'] },
         pricePaise: { not: null },
+        pharmacy: {
+          verifyStatus: VerifyStatus.VERIFIED,
+          deletedAt: null,
+        },
       },
       orderBy: { pricePaise: 'asc' },
     });

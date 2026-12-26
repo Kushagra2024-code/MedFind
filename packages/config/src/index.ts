@@ -137,6 +137,17 @@ export const envSchema = z
         });
       }
 
+      const isDevAccessSecret =
+        data.JWT_ACCESS_SECRET.includes('dev-jwt-secret') || data.JWT_ACCESS_SECRET.length < 32;
+      if (isDevAccessSecret) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['JWT_ACCESS_SECRET'],
+          message:
+            'A secure JWT_ACCESS_SECRET (>= 32 characters) must be configured in production (e.g. generate with `openssl rand -hex 32`)',
+        });
+      }
+
       const isDevRefreshSecret =
         data.JWT_REFRESH_SECRET.includes('dev-jwt-refresh') ||
         data.JWT_REFRESH_SECRET.length < 32;

@@ -47,6 +47,15 @@ export async function analyticsRollupHandler(): Promise<RollupSummary> {
     topSearchedTerms: sortedTerms,
   };
 
+  await prisma.auditLog.create({
+    data: {
+      action: 'ANALYTICS_HOURLY_ROLLUP',
+      entity: 'analytics',
+      entityId: summary.periodStart,
+      after: summary as any,
+    },
+  });
+
   // eslint-disable-next-line no-console
   console.info(`✅ Hourly rollup finished: ${totalSearches} queries analyzed, ${unfoundSearches} unfound.`);
 

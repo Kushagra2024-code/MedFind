@@ -1,48 +1,150 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   CheckCircle2,
   XCircle,
   AlertTriangle,
   FileCheck,
+  AlertCircle,
 } from 'lucide-react';
 import { ReviewTask } from '../../types';
 import { MOCK_REVIEW_TASKS } from '../../lib/mockData';
 import { apiClient } from '../../lib/api';
 
+const IS_DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true';
+
+interface BackendReviewTask {
+  id: string;
+  kind?: string;
+  refId?: string;
+  status?: 'PENDING' | 'APPROVED' | 'REJECTED';
+  createdAt?: string;
+  decisionNote?: string | null;
+}
+
+function mapBackendTask(t: BackendReviewTask): ReviewTask {
+  const mappedType: ReviewTask['taskType'] =
+    t.kind === 'TIER_B_EDGE'
+      ? 'SALT_INTERCHANGE'
+      : t.kind === 'POLICY_CHANGE'
+        ? 'NTI_REVIEW'
+        : 'TIER_B_CLASS';
+
+  const placeholderMedicine = (label: string) => ({
+    id: t.refId || t.id,
+    name: label,
+    genericName: `Reference ID: ${t.refId || t.id}`,
+    manufacturer: 'Catalog Record',
+    dosageForm: 'Review Item',
+    strength: '',
+    route: 'ORAL',
+    releaseProfile: 'IR',
+    isGeneric: false,
+    isPmbjp: false,
+    mrpPaise: 0,
+    compositionSummary: `Kind: ${t.kind || 'CLASS_APPROVAL'} • Ref: ${t.refId || 'N/A'}`,
+    ingredients: [],
+  });
+
+  return {
+    id: t.id,
+    taskType: mappedType as ReviewTask['taskType'],
+    status: (t.status as ReviewTask['status']) || 'PENDING',
+    referenceMedicine: placeholderMedicine(`Review ${t.kind || 'Equivalence'} Task`),
+    candidateMedicine: placeholderMedicine(t.refId || 'Pending Clinical Review'),
+    parameters: [
+      {
+        parameterName: 'Task Kind',
+        refValue: t.kind || 'CLASS_APPROVAL',
+        candValue: t.status || 'PENDING',
+        isMatch: t.status === 'APPROVED',
+      },
+    ],
+    reasons: [t.decisionNote || 'Clinical reviewer sign-off required before citizen visibility.'],
+    createdAt: t.createdAt || new Date().toISOString(),
+  };
+}
+
 export const ReviewerConsolePage: React.FC = () => {
   const { t } = useTranslation();
-  const [tasks, setTasks] = useState<ReviewTask[]>(MOCK_REVIEW_TASKS);
-  const [selectedTaskId, setSelectedTaskId] = useState<string>(MOCK_REVIEW_TASKS[0]?.id || '');
+  const [tasks, setTasks] = useState<ReviewTask[]>(IS_DEMO_MODE ? MOCK_REVIEW_TASKS : []);
+  const [selectedTaskId, setSelectedTaskId] = useState<string>(
+    IS_DEMO_MODE ? MOCK_REVIEW_TASKS[0]?.id || '' : ''
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [justification, setJustification] = useState<string>('');
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const loadTasks = async () => {
+      setIsLoading(true);
+      setErrorMsg(null);
+      try {
+        const res = await apiClient.get<{
+          tasks?: BackendReviewTask[];
+          demoTasks?: ReviewTask[];
+        }>('/reviews/tasks?status=PENDING');
+        if (!active) return;
+        if (Array.isArray(res.demoTasks) && IS_DEMO_MODE && (!res.tasks || res.tasks.length === 0)) {
+          setTasks(res.demoTasks);
+          setSelectedTaskId(res.demoTasks[0]?.id || '');
+        } else {
+          const mapped = (res.tasks || []).map(mapBackendTask);
+          setTasks(mapped);
+          setSelectedTaskId(mapped[0]?.id || '');
+        }
+      } catch (err: unknown) {
+        if (!active) return;
+        if (IS_DEMO_MODE) {
+          setTasks(MOCK_REVIEW_TASKS);
+          setSelectedTaskId(MOCK_REVIEW_TASKS[0]?.id || '');
+        } else {
+          setErrorMsg(err instanceof Error ? err.message : 'Failed to load clinical review queue.');
+        }
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    };
+    void loadTasks();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const selectedTask = tasks.find((t) => t.id === selectedTaskId);
 
   const handleDecision = async (decision: 'APPROVE_TIER_A' | 'APPROVE_TIER_B' | 'REJECT') => {
-    if (!justification.trim() || !selectedTask) return;
+    if (!selectedTask) return;
+    const trimmed = justification.trim();
+    if (trimmed.length < 5) {
+      setErrorMsg('Clinical justification must be at least 5 characters.');
+      return;
+    }
+
+    setErrorMsg(null);
+    const apiStatus = decision === 'REJECT' ? 'REJECTED' : 'APPROVED';
+    const decisionNote =
+      decision === 'REJECT' ? trimmed : `[${decision}] ${trimmed}`;
 
     try {
-      await apiClient.post(`/admin/reviews/${selectedTask.id}/decision`, {
-        decision,
-        justification: justification.trim(),
+      await apiClient.post(`/reviews/tasks/${selectedTask.id}/decision`, {
+        status: apiStatus,
+        decisionNote,
       });
-    } catch {
-      // offline fallback
-    }
 
-    setTasks((prev) => prev.filter((t) => t.id !== selectedTask.id));
-    setActionFeedback(
-      `Task ${selectedTask.id} decided as ${decision.replace('_', ' ')}. Decision recorded in audit log.`
-    );
-    setJustification('');
-    if (tasks.length > 1) {
-      const remaining = tasks.filter((t) => t.id !== selectedTask.id);
+      const remaining = tasks.filter((item) => item.id !== selectedTask.id);
+      setTasks(remaining);
+      setActionFeedback(
+        `Task ${selectedTask.id} decided as ${decision.replace('_', ' ')}. Decision recorded in audit log.`
+      );
+      setJustification('');
       setSelectedTaskId(remaining[0]?.id || '');
-    } else {
-      setSelectedTaskId('');
+      setTimeout(() => setActionFeedback(null), 4000);
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to submit clinical review decision.');
     }
-    setTimeout(() => setActionFeedback(null), 4000);
   };
 
   return (
@@ -62,6 +164,13 @@ export const ReviewerConsolePage: React.FC = () => {
         </p>
       </div>
 
+      {errorMsg && (
+        <div role="alert" className="p-4 bg-red-50 border border-red-200 text-red-800 rounded-xl flex items-center gap-2">
+          <AlertCircle className="w-5 h-5 text-red-600 shrink-0" aria-hidden="true" />
+          <span className="text-sm font-semibold">{errorMsg}</span>
+        </div>
+      )}
+
       {actionFeedback && (
         <div role="status" className="p-4 bg-emerald-50 border border-emerald-300 text-emerald-800 rounded-xl flex items-center gap-2">
           <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" aria-hidden="true" />
@@ -69,7 +178,11 @@ export const ReviewerConsolePage: React.FC = () => {
         </div>
       )}
 
-      {tasks.length === 0 ? (
+      {isLoading ? (
+        <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center text-slate-500">
+          Loading clinical review tasks...
+        </div>
+      ) : tasks.length === 0 ? (
         <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center text-slate-500">
           <FileCheck className="w-12 h-12 text-emerald-600 mx-auto mb-3" aria-hidden="true" />
           <h2 className="text-lg font-bold text-slate-900 mb-1">All Review Tasks Completed</h2>

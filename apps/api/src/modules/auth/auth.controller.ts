@@ -15,10 +15,39 @@ function getRefreshCookieOptions() {
   };
 }
 
+function assertCsrfOrigin(req: Request): void {
+  if (process.env.NODE_ENV === 'test') return;
+
+  const originHeader = req.headers.origin || req.headers.referer;
+  const allowedOrigins = env.CORS_ORIGIN.split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+  const customHeader = req.headers['x-requested-with'];
+
+  let requestOrigin: string | null = null;
+  if (originHeader) {
+    try {
+      requestOrigin = new URL(originHeader).origin;
+    } catch {
+      requestOrigin = null;
+    }
+  }
+
+  const isAllowedOrigin = requestOrigin !== null && allowedOrigins.includes(requestOrigin);
+
+  if (!isAllowedOrigin && customHeader !== 'XMLHttpRequest') {
+    throw new AppError('CSRF protection: request origin not permitted for cookie operation', 403);
+  }
+}
+
 export class AuthController {
   async register(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { auth, refreshToken } = await authService.register(req.body, req.ip);
+      const { auth, refreshToken } = await authService.register(
+        req.body,
+        req.ip,
+        req.headers['user-agent']
+      );
 
       res.cookie(REFRESH_COOKIE_NAME, refreshToken, getRefreshCookieOptions());
 
@@ -30,7 +59,11 @@ export class AuthController {
 
   async login(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { auth, refreshToken } = await authService.login(req.body, req.ip);
+      const { auth, refreshToken } = await authService.login(
+        req.body,
+        req.ip,
+        req.headers['user-agent']
+      );
 
       res.cookie(REFRESH_COOKIE_NAME, refreshToken, getRefreshCookieOptions());
 
@@ -50,17 +83,8 @@ export class AuthController {
         throw new AppError('Refresh token required', 400);
       }
 
-      // CSRF protection for cookie-based authentication
-      if (cookieToken && !bodyToken && process.env.NODE_ENV !== 'test') {
-        const origin = req.headers.origin || req.headers.referer;
-        const allowedOrigins = env.CORS_ORIGIN.split(',').map((o) => o.trim());
-        const customHeader = req.headers['x-requested-with'];
-        const isAllowedOrigin =
-          origin && allowedOrigins.some((allowed) => origin.startsWith(allowed));
-
-        if (!isAllowedOrigin && customHeader !== 'XMLHttpRequest') {
-          throw new AppError('CSRF protection: request origin not permitted for cookie refresh', 403);
-        }
+      if (cookieToken && !bodyToken) {
+        assertCsrfOrigin(req);
       }
 
       const userAgent = req.headers['user-agent'];
@@ -77,7 +101,13 @@ export class AuthController {
 
   async logout(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const token = req.cookies[REFRESH_COOKIE_NAME] || req.body?.refreshToken;
+      const cookieToken = req.cookies[REFRESH_COOKIE_NAME];
+      const bodyToken = req.body?.refreshToken;
+      if (cookieToken && !bodyToken) {
+        assertCsrfOrigin(req);
+      }
+
+      const token = cookieToken || bodyToken;
       await authService.logout(token);
 
       const { maxAge: _maxAge, ...clearOpts } = getRefreshCookieOptions();
@@ -90,14 +120,13 @@ export class AuthController {
 
   async googleAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { auth, refreshToken } = await authService.googleAuth(req.body.idToken, req.ip);
+      const { auth, refreshToken } = await authService.googleAuth(
+        req.body.idToken,
+        req.ip,
+        req.headers['user-agent']
+      );
 
-      res.cookie(REFRESH_COOKIE_NAME, refreshToken, {
-        httpOnly: true,
-        secure: env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        maxAge: env.JWT_REFRESH_EXPIRES_DAYS * 24 * 60 * 60 * 1000,
-      });
+      res.cookie(REFRESH_COOKIE_NAME, refreshToken, getRefreshCookieOptions());
 
       res.json(auth);
     } catch (err) {

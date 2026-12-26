@@ -9,10 +9,11 @@ export const LoginPage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
-  const { login, setDemoUser } = useAuth();
+  const { login, setDemoUser, isDemoMode } = useAuth();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [authError, setAuthError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -22,16 +23,20 @@ export const LoginPage: React.FC = () => {
     e.preventDefault();
     if (!email) return;
 
+    setAuthError(null);
     setIsSubmitting(true);
     try {
       await login(email, password);
       navigate(from, { replace: true });
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Sign-in failed. Please check your credentials.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleQuickDemo = (role: UserRole) => {
+    if (!isDemoMode) return;
     setDemoUser(role);
     if (role === 'PHARMACY_OWNER') {
       navigate('/pharmacy/dashboard');
@@ -59,46 +64,57 @@ export const LoginPage: React.FC = () => {
           </p>
         </div>
 
-        {/* Demo Quick Logins Ribbon */}
-        <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-2">
-          <span className="text-[11px] font-bold text-emerald-900 uppercase tracking-wider block text-center">
-            ⚡ Quick Demo Logins (Instant Access)
-          </span>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => handleQuickDemo('PHARMACY_OWNER')}
-              className="px-2.5 py-2 rounded-lg bg-white border border-emerald-300 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 transition-colors min-h-[44px] flex items-center justify-center gap-1.5"
-            >
-              <Building2 className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
-              <span>Pharmacy Owner</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleQuickDemo('CLINICAL_REVIEWER')}
-              className="px-2.5 py-2 rounded-lg bg-white border border-emerald-300 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 transition-colors min-h-[44px] flex items-center justify-center gap-1.5"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
-              <span>Reviewer</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleQuickDemo('ADMIN')}
-              className="px-2.5 py-2 rounded-lg bg-white border border-emerald-300 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 transition-colors min-h-[44px] flex items-center justify-center gap-1.5"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
-              <span>Admin</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleQuickDemo('CITIZEN')}
-              className="px-2.5 py-2 rounded-lg bg-white border border-emerald-300 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 transition-colors min-h-[44px] flex items-center justify-center gap-1.5"
-            >
-              <User className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
-              <span>Citizen</span>
-            </button>
+        {authError && (
+          <div
+            role="alert"
+            className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700"
+          >
+            {authError}
           </div>
-        </div>
+        )}
+
+        {/* Demo Quick Logins Ribbon (only enabled when VITE_DEMO_MODE=true) */}
+        {isDemoMode && (
+          <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-2">
+            <span className="text-[11px] font-bold text-emerald-900 uppercase tracking-wider block text-center">
+              ⚡ Quick Demo Logins (Demo Mode Active)
+            </span>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => handleQuickDemo('PHARMACY_OWNER')}
+                className="px-2.5 py-2 rounded-lg bg-white border border-emerald-300 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 transition-colors min-h-[44px] flex items-center justify-center gap-1.5"
+              >
+                <Building2 className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                <span>Pharmacy Owner</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleQuickDemo('CLINICAL_REVIEWER')}
+                className="px-2.5 py-2 rounded-lg bg-white border border-emerald-300 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 transition-colors min-h-[44px] flex items-center justify-center gap-1.5"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                <span>Reviewer</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleQuickDemo('ADMIN')}
+                className="px-2.5 py-2 rounded-lg bg-white border border-emerald-300 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 transition-colors min-h-[44px] flex items-center justify-center gap-1.5"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                <span>Admin</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleQuickDemo('CITIZEN')}
+                className="px-2.5 py-2 rounded-lg bg-white border border-emerald-300 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 transition-colors min-h-[44px] flex items-center justify-center gap-1.5"
+              >
+                <User className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                <span>Citizen</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Regular Sign-in Form */}
         <form onSubmit={handleSubmit} className="space-y-4">

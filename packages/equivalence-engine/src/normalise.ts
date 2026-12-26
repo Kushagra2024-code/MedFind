@@ -1,37 +1,43 @@
 import { Decimal } from 'decimal.js';
 import type { IngredientPart, Signature } from './types.js';
 
+export interface CanonicalStrength {
+  canonicalValue: string;
+  canonicalUnit: string;
+}
+
 /**
- * Normalises medicine strength value to canonical mg decimal string.
- * Never uses floating-point arithmetic.
- * e.g.:
- *  500 mg -> "500"
- *  0.5 g  -> "500"
- *  1000 mcg -> "1"
- *  50000 IU -> "50000" (preserved as exact decimal string)
+ * Normalises mass units (g/mg/mcg) to canonical mg and preserves non-mass units
+ * (IU, mL, %, mEq, mmol, etc.) so incompatible units never collide.
  */
-export function normaliseStrength(value: string | number, unit: string): string {
+export function normaliseStrengthWithUnit(
+  value: string | number,
+  unit: string
+): CanonicalStrength {
   const cleanVal = typeof value === 'number' ? value.toString() : value.trim();
   const d = new Decimal(cleanVal);
   const u = unit.trim().toLowerCase();
 
   switch (u) {
     case 'g':
-      return d.mul(1000).toString();
+      return { canonicalValue: d.mul(1000).toString(), canonicalUnit: 'mg' };
     case 'mg':
-      return d.toString();
+      return { canonicalValue: d.toString(), canonicalUnit: 'mg' };
     case 'mcg':
     case 'μg':
     case 'ug':
-      return d.div(1000).toString();
-    case 'iu':
-    case 'ml':
-    case '%':
-    case 'meq':
-    case 'mmol':
+      return { canonicalValue: d.div(1000).toString(), canonicalUnit: 'mg' };
     default:
-      return d.toString();
+      return { canonicalValue: d.toString(), canonicalUnit: u || 'unknown' };
   }
+}
+
+/**
+ * Normalises medicine strength value to canonical decimal string.
+ * Never uses floating-point arithmetic.
+ */
+export function normaliseStrength(value: string | number, unit: string): string {
+  return normaliseStrengthWithUnit(value, unit).canonicalValue;
 }
 
 /**
@@ -89,6 +95,7 @@ export function hasMissing(s: Signature): boolean {
   for (const part of s.parts) {
     if (part.saltUnknown) return true;
     if (!part.strengthMg || part.strengthMg.trim() === '') return true;
+    if (part.strengthUnit !== undefined && part.strengthUnit.trim() === '') return true;
     if (!part.perBasis) return true;
   }
 

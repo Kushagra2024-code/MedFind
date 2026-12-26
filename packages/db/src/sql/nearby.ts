@@ -84,6 +84,7 @@ export async function findNearbyPharmaciesWithStock(
       ${medicineJoinFilter}
     WHERE
       p.deleted_at IS NULL
+      AND p.verify_status = 'VERIFIED'
       AND p.location IS NOT NULL
       AND ST_DWithin(
         p.location,

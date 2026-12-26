@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { normaliseStrength } from './normalise.js';
+import { normaliseStrengthWithUnit } from './normalise.js';
 import { IngredientPart, MedicineRecord, Signature } from './types.js';
 
 /**
@@ -25,10 +25,16 @@ export function stableStringify(obj: unknown): string {
 }
 
 /**
- * Computes SHA-256 equivalence key from canonical Signature.
+ * Computes SHA-256 equivalence key from canonical Signature chemical/form/route/release identity.
  */
 export function equivalenceKey(s: Signature): string {
-  const json = stableStringify(s);
+  const canonicalPayload = {
+    parts: s.parts,
+    formClass: s.formClass,
+    release: s.release,
+    route: s.route,
+  };
+  const json = stableStringify(canonicalPayload);
   return crypto.createHash('sha256').update(json).digest('hex');
 }
 
@@ -65,13 +71,17 @@ export function toSignature(
       missingFields.push(`saltUnknown_for_ingredient_${comp.ingredientId}`);
     }
 
-    const canonicalStrength = normaliseStrength(comp.strengthValue, comp.strengthUnit);
+    const { canonicalValue, canonicalUnit } = normaliseStrengthWithUnit(
+      comp.strengthValue,
+      comp.strengthUnit
+    );
 
     parts.push({
       ingredientId: comp.ingredientId,
       saltFormId: comp.saltFormId ?? null,
       saltUnknown: !!comp.saltUnknown,
-      strengthMg: canonicalStrength,
+      strengthMg: canonicalValue,
+      strengthUnit: canonicalUnit,
       perBasis: comp.perBasis ?? 'PER_UNIT',
       expressedAs: comp.expressedAs ?? 'SALT',
     });
@@ -89,5 +99,6 @@ export function toSignature(
     formClass: m.formClass.trim().toUpperCase(),
     release: m.releaseProfile.trim().toUpperCase(),
     route: m.route.trim().toUpperCase(),
+    ...(m.manufacturerId !== undefined ? { manufacturerId: m.manufacturerId } : {}),
   };
 }

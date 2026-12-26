@@ -290,6 +290,8 @@ export const NearbyPage: React.FC = () => {
       <ReservationModal
         isOpen={!!selectedPharmacyForHold}
         onClose={() => setSelectedPharmacyForHold(null)}
+        pharmacyId={selectedPharmacyForHold?.id}
+        medicineId={medicineId}
         medicineName="Prescribed Medicine"
         pharmacyName={selectedPharmacyForHold?.name || ''}
         pricePaise={selectedPharmacyForHold?.pricePaise || 2000}

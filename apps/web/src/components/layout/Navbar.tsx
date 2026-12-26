@@ -22,7 +22,7 @@ import { UserRole } from '../../types';
 
 export const Navbar: React.FC = () => {
   const { t, i18n } = useTranslation();
-  const { user, isAuthenticated, logout, setDemoUser } = useAuth();
+  const { user, isAuthenticated, isDemoMode, logout, setDemoUser } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [accessibleMode, setAccessibleMode] = useState(false);
   const location = useLocation();
@@ -163,25 +163,27 @@ export const Navbar: React.FC = () => {
               <span>{currentLang === 'en' ? 'हिन्दी' : 'English'}</span>
             </button>
 
-            {/* Demo Role Quick Switcher */}
-            <div className="relative group">
-              <select
-                aria-label="Demo Role Switcher"
-                value={user?.role || ''}
-                onChange={(e) => {
-                  if (e.target.value) {
-                    setDemoUser(e.target.value as UserRole);
-                  }
-                }}
-                className="text-xs bg-emerald-50/90 text-emerald-900 border border-emerald-200 rounded-xl px-2.5 py-2 font-semibold min-h-[40px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-              >
-                <option value="">Role (Demo)</option>
-                <option value="CITIZEN">Citizen</option>
-                <option value="PHARMACY_OWNER">Pharmacy</option>
-                <option value="CLINICAL_REVIEWER">Reviewer</option>
-                <option value="ADMIN">Admin</option>
-              </select>
-            </div>
+            {/* Demo Role Quick Switcher (only when VITE_DEMO_MODE=true) */}
+            {isDemoMode && (
+              <div className="relative group">
+                <select
+                  aria-label="Demo Role Switcher"
+                  value={user?.role || ''}
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      setDemoUser(e.target.value as UserRole);
+                    }
+                  }}
+                  className="text-xs bg-emerald-50/90 text-emerald-900 border border-emerald-200 rounded-xl px-2.5 py-2 font-semibold min-h-[40px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                >
+                  <option value="">Role (Demo)</option>
+                  <option value="CITIZEN">Citizen</option>
+                  <option value="PHARMACY_OWNER">Pharmacy</option>
+                  <option value="CLINICAL_REVIEWER">Reviewer</option>
+                  <option value="ADMIN">Admin</option>
+                </select>
+              </div>
+            )}
 
             {/* Auth status */}
             {isAuthenticated && user ? (

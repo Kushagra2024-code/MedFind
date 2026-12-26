@@ -587,3 +587,38 @@ model AuditLog {
 
   @@map("audit_logs")
 }
+
+model MedicineRequest {
+  id           String                                 @id @default(uuid()) @db.Uuid
+  medicineId   String?                                @map("medicine_id") @db.Uuid
+  medicineName String                                 @map("medicine_name")
+  fuzzedLat    Float                                  @map("fuzzed_lat")
+  fuzzedLng    Float                                  @map("fuzzed_lng")
+  location     Unsupported("geography(Point, 4326)")?
+  radiusKm     Float                                  @default(2) @map("radius_km")
+  note         String?
+  status       String                                 @default("OPEN")
+  reachedCount Int                                    @default(0) @map("reached_count")
+  expiresAt    DateTime                               @map("expires_at")
+  createdAt    DateTime                               @default(now()) @map("created_at")
+
+  @@index([status, expiresAt])
+  @@map("medicine_requests")
+}
+
+model MedicineReservation {
+  id           String   @id @default(uuid()) @db.Uuid
+  holdCode     String   @unique @map("hold_code")
+  pharmacyId   String   @map("pharmacy_id") @db.Uuid
+  medicineId   String?  @map("medicine_id") @db.Uuid
+  medicineName String   @map("medicine_name")
+  quantity     Int      @default(1)
+  patientName  String   @map("patient_name")
+  patientPhone String   @map("patient_phone")
+  status       String   @default("REQUESTED")
+  holdUntil    DateTime @map("hold_until")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([pharmacyId, status])
+  @@map("medicine_reservations")
+}

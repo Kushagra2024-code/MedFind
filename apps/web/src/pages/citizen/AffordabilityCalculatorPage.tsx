@@ -156,6 +156,8 @@ export const AffordabilityCalculatorPage: React.FC = () => {
   });
 
   const [reserveTarget, setReserveTarget] = useState<{
+    pharmacyId?: string;
+    medicineId?: string;
     medicineName: string;
     pharmacyName: string;
     pricePaise: number;
@@ -658,6 +660,8 @@ export const AffordabilityCalculatorPage: React.FC = () => {
                               type="button"
                               onClick={() =>
                                 setReserveTarget({
+                                  pharmacyId: stop.pharmacyId,
+                                  medicineId: line.recommendedMedicineId,
                                   medicineName: line.recommendedBrandName,
                                   pharmacyName: stop.pharmacyName,
                                   pricePaise: line.unitPackPricePaise,
@@ -833,6 +837,8 @@ export const AffordabilityCalculatorPage: React.FC = () => {
       <ReservationModal
         isOpen={Boolean(reserveTarget)}
         onClose={() => setReserveTarget(null)}
+        pharmacyId={reserveTarget?.pharmacyId}
+        medicineId={reserveTarget?.medicineId}
         medicineName={reserveTarget?.medicineName || ''}
         pharmacyName={reserveTarget?.pharmacyName || ''}
         pricePaise={reserveTarget?.pricePaise || 0}

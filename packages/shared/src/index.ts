@@ -235,6 +235,7 @@ export const AuthUserSchema = z.object({
     UserRole.ADMIN,
   ]),
   language: z.string(),
+  pharmacyId: z.string().uuid().optional(),
 });
 export type AuthUser = z.infer<typeof AuthUserSchema>;
 
@@ -752,12 +753,15 @@ export function rupeesToPaise(rupees: number | string): number {
     return Math.round(rupees * 100);
   }
   const clean = rupees.trim().replace(/^₹/, '');
-  const parts = clean.split('.');
+  const isNegative = clean.startsWith('-');
+  const unsigned = clean.replace(/^[+-]/, '');
+  const parts = unsigned.split('.');
   const whole = parseInt(parts[0] || '0', 10);
   let fraction = 0;
   if (parts.length > 1 && parts[1]) {
     const fracStr = (parts[1] + '00').slice(0, 2);
     fraction = parseInt(fracStr, 10);
   }
-  return whole * 100 + fraction;
+  const paise = whole * 100 + fraction;
+  return isNegative ? -paise : paise;
 }

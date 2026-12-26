@@ -45,6 +45,7 @@ export async function equivalenceRecomputeHandler(job: {
       formClass: med.dosageForm.formClass,
       releaseProfile: med.releaseProfile,
       route: med.route,
+      manufacturerId: med.manufacturerId,
       compositions: med.compositions.map((c) => ({
         ingredientId: c.ingredientId,
         saltFormId: c.saltFormId,
@@ -101,26 +102,54 @@ export async function equivalenceRecomputeHandler(job: {
 
   // 3. Build RuleContext for pairwise comparison
   const policies = await prisma.ingredientPolicy.findMany({
-    where: { ingredientId: { in: ingredientIds } },
+    where: { ingredientId: { in: ingredientIds }, ruleVersion },
   });
   const policyMap = new Map(policies.map((p) => [p.ingredientId, p]));
 
   const saltRules = await prisma.saltInterchangeRule.findMany({
     where: { ingredientId: { in: ingredientIds } },
   });
-  const saltRuleMap = new Map<string, any>();
+  const saltRuleMap = new Map<string, (typeof saltRules)[number]>();
   for (const sr of saltRules) {
     saltRuleMap.set(`${sr.ingredientId}:${sr.saltFromId}:${sr.saltToId}`, sr);
   }
 
-  const allClasses = await prisma.equivalenceClass.findMany();
-  const classMap = new Map(allClasses.map((c) => [c.equivalenceKey, c]));
+  const neededKeys = Array.from(new Set(Array.from(validSignatures.values()).map((v) => v.eqKey)));
+  const relevantClasses =
+    neededKeys.length > 0
+      ? await prisma.equivalenceClass.findMany({
+          where: { equivalenceKey: { in: neededKeys } },
+        })
+      : [];
+  const classMap = new Map(relevantClasses.map((c) => [c.equivalenceKey, c]));
 
   const ctx: RuleContext = {
     version: ruleVersion,
-    policy: (id) => policyMap.get(id) as any,
-    saltRule: (id, from, to) => saltRuleMap.get(`${id}:${from}:${to}`) as any,
-    classFor: (k) => classMap.get(k) as any,
+    policy: (id) => {
+      const pol = policyMap.get(id);
+      if (!pol) return null;
+      return {
+        nti: pol.nti,
+        neverInterchange: pol.neverInterchange,
+        requireSameManufacturer: pol.requireSameManufacturer,
+      };
+    },
+    saltRule: (id, from, to) => {
+      const r = saltRuleMap.get(`${id}:${from}:${to}`);
+      if (!r) return null;
+      return {
+        maxTier: r.maxTier as any,
+        approved: Boolean(r.approvedBy),
+      };
+    },
+    classFor: (k) => {
+      const cls = classMap.get(k);
+      if (!cls) return null;
+      return {
+        status: cls.status as any,
+        ruleVersion: cls.ruleVersion,
+      };
+    },
   };
 
   // 4. Pairwise evaluation for Tier B edges

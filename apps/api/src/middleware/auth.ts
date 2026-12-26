@@ -14,6 +14,8 @@ declare global {
   }
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function authenticateJwt(req: Request, _res: Response, next: NextFunction): void {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -25,8 +27,8 @@ export function authenticateJwt(req: Request, _res: Response, next: NextFunction
     const decoded = jwt.verify(token, env.JWT_ACCESS_SECRET) as JwtTokenPayload;
     req.user = decoded;
     next();
-  } catch (err) {
-    throw new AppError('Invalid or expired authentication token', 401, err);
+  } catch {
+    throw new AppError('Invalid or expired authentication token', 401);
   }
 }
 
@@ -77,17 +79,21 @@ export async function canEditInventory(
       throw new AppError('Authentication required', 401);
     }
 
+    const pharmacyId = req.params.pharmacyId || req.body.pharmacyId;
+    if (!pharmacyId || typeof pharmacyId !== 'string') {
+      throw new AppError('pharmacyId is required for this action', 400);
+    }
+
+    if (!UUID_REGEX.test(pharmacyId)) {
+      throw new AppError('Invalid pharmacyId format', 400);
+    }
+
     if (req.user.role === UserRole.ADMIN) {
       return next();
     }
 
-    const pharmacyId = req.params.pharmacyId || req.body.pharmacyId;
-    if (!pharmacyId) {
-      throw new AppError('pharmacyId is required for this action', 400);
-    }
-
-    const pharmacy = await prisma.pharmacy.findUnique({
-      where: { id: pharmacyId },
+    const pharmacy = await prisma.pharmacy.findFirst({
+      where: { id: pharmacyId, deletedAt: null },
       include: {
         members: {
           where: { userId: req.user.userId },
@@ -131,17 +137,21 @@ export async function canViewInventory(
       throw new AppError('Authentication required', 401);
     }
 
+    const pharmacyId = req.params.pharmacyId || req.body.pharmacyId;
+    if (!pharmacyId || typeof pharmacyId !== 'string') {
+      throw new AppError('pharmacyId is required for this action', 400);
+    }
+
+    if (!UUID_REGEX.test(pharmacyId)) {
+      throw new AppError('Invalid pharmacyId format', 400);
+    }
+
     if (req.user.role === UserRole.ADMIN) {
       return next();
     }
 
-    const pharmacyId = req.params.pharmacyId || req.body.pharmacyId;
-    if (!pharmacyId) {
-      throw new AppError('pharmacyId is required for this action', 400);
-    }
-
-    const pharmacy = await prisma.pharmacy.findUnique({
-      where: { id: pharmacyId },
+    const pharmacy = await prisma.pharmacy.findFirst({
+      where: { id: pharmacyId, deletedAt: null },
       include: {
         members: {
           where: { userId: req.user.userId },

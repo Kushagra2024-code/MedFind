@@ -2,15 +2,19 @@ import React, { createContext, useContext, useState, useEffect, ReactNode } from
 import { User, UserRole, AuthResponse } from '../types';
 import { apiClient } from '../lib/api';
 
+const IS_DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true';
+
 interface AuthContextType {
   user: User | null;
   token: string | null;
   isLoading: boolean;
   isAuthenticated: boolean;
+  isDemoMode: boolean;
   login: (email: string, password?: string) => Promise<void>;
   loginWithGoogle: (credential: string) => Promise<void>;
   register: (userData: Partial<User> & { password?: string }) => Promise<void>;
   logout: () => void;
+  updateUser: (patch: Partial<User>) => void;
   setDemoUser: (role: UserRole) => void;
 }
 
@@ -75,65 +79,61 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     setIsLoading(false);
   }, []);
 
+  const persistSession = (sessionUser: User, accessToken: string) => {
+    setUser(sessionUser);
+    setToken(accessToken);
+    apiClient.setToken(accessToken);
+    localStorage.setItem('medifind_user', JSON.stringify(sessionUser));
+  };
+
   const login = async (email: string, password?: string) => {
     setIsLoading(true);
     try {
-      // Attempt backend API call
       const res = await apiClient.post<AuthResponse>('/auth/login', { email, password });
-      if (res && res.accessToken && res.user) {
-        setUser(res.user);
-        setToken(res.accessToken);
-        apiClient.setToken(res.accessToken);
-        localStorage.setItem('medifind_user', JSON.stringify(res.user));
+      if (res?.accessToken && res?.user) {
+        persistSession(res.user, res.accessToken);
         return;
       }
-    } catch {
-      // Fallback demo user assignment based on email keyword or default
+      throw new Error('Authentication failed. Invalid server response.');
+    } catch (err) {
+      if (!IS_DEMO_MODE) {
+        throw err;
+      }
+
+      let role: UserRole = 'CITIZEN';
+      if (email.includes('pharmacy') || email.includes('owner') || email.includes('chemist')) {
+        role = 'PHARMACY_OWNER';
+      } else if (email.includes('reviewer') || email.includes('doc')) {
+        role = 'CLINICAL_REVIEWER';
+      } else if (email.includes('admin')) {
+        role = 'ADMIN';
+      }
+
+      const demoUser: User = {
+        ...DEMO_USERS[role],
+        email,
+        fullName: email.split('@')[0].replace(/[._]/g, ' '),
+      };
+      persistSession(demoUser, `mock-jwt-${Date.now()}-${role}`);
+    } finally {
+      setIsLoading(false);
     }
-
-    // Smart fallback if backend is offline
-    let role: UserRole = 'CITIZEN';
-    if (email.includes('pharmacy') || email.includes('owner') || email.includes('chemist')) {
-      role = 'PHARMACY_OWNER';
-    } else if (email.includes('reviewer') || email.includes('doc')) {
-      role = 'CLINICAL_REVIEWER';
-    } else if (email.includes('admin')) {
-      role = 'ADMIN';
-    }
-
-    const demoUser: User = {
-      ...DEMO_USERS[role],
-      email,
-      fullName: email.split('@')[0].replace(/[._]/g, ' '),
-    };
-    const mockToken = `mock-jwt-${Date.now()}-${role}`;
-
-    setUser(demoUser);
-    setToken(mockToken);
-    apiClient.setToken(mockToken);
-    localStorage.setItem('medifind_user', JSON.stringify(demoUser));
-    setIsLoading(false);
   };
 
   const loginWithGoogle = async (credential: string) => {
     setIsLoading(true);
     try {
-      const res = await apiClient.post<AuthResponse>('/auth/google', { credential });
-      if (res?.accessToken) {
-        setUser(res.user);
-        setToken(res.accessToken);
-        apiClient.setToken(res.accessToken);
-        localStorage.setItem('medifind_user', JSON.stringify(res.user));
+      const res = await apiClient.post<AuthResponse>('/auth/google', { idToken: credential });
+      if (res?.accessToken && res?.user) {
+        persistSession(res.user, res.accessToken);
         return;
       }
-    } catch {
-      // Fallback
-      const demoUser = DEMO_USERS.CITIZEN;
-      const mockToken = `google-mock-jwt-${Date.now()}`;
-      setUser(demoUser);
-      setToken(mockToken);
-      apiClient.setToken(mockToken);
-      localStorage.setItem('medifind_user', JSON.stringify(demoUser));
+      throw new Error('Google authentication failed.');
+    } catch (err) {
+      if (!IS_DEMO_MODE) {
+        throw err;
+      }
+      persistSession(DEMO_USERS.CITIZEN, `google-mock-jwt-${Date.now()}`);
     } finally {
       setIsLoading(false);
     }
@@ -143,33 +143,32 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     setIsLoading(true);
     try {
       const res = await apiClient.post<AuthResponse>('/auth/register', userData);
-      if (res?.accessToken) {
-        setUser(res.user);
-        setToken(res.accessToken);
-        apiClient.setToken(res.accessToken);
-        localStorage.setItem('medifind_user', JSON.stringify(res.user));
+      if (res?.accessToken && res?.user) {
+        persistSession(res.user, res.accessToken);
         return;
       }
-    } catch {
-      // Fallback
-    }
+      throw new Error('Registration failed.');
+    } catch (err) {
+      if (!IS_DEMO_MODE) {
+        throw err;
+      }
 
-    const newUser: User = {
-      id: `user-${Date.now()}`,
-      email: userData.email || 'user@example.com',
-      fullName: userData.fullName || 'Registered User',
-      role: userData.role || 'PHARMACY_OWNER',
-      pharmacyId: userData.role === 'PHARMACY_OWNER' ? 'pharm-new-01' : undefined,
-    };
-    const mockToken = `mock-reg-jwt-${Date.now()}`;
-    setUser(newUser);
-    setToken(mockToken);
-    apiClient.setToken(mockToken);
-    localStorage.setItem('medifind_user', JSON.stringify(newUser));
-    setIsLoading(false);
+      const newUser: User = {
+        id: `user-${Date.now()}`,
+        email: userData.email || 'user@example.com',
+        fullName: userData.fullName || 'Registered User',
+        role: userData.role || 'CITIZEN',
+      };
+      persistSession(newUser, `mock-reg-jwt-${Date.now()}`);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const logout = () => {
+    void apiClient.post('/auth/logout').catch(() => {
+      // Clear local session even if network logout fails
+    });
     setUser(null);
     setToken(null);
     apiClient.setToken(null);
@@ -177,13 +176,19 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     localStorage.removeItem('medifind_user');
   };
 
+  const updateUser = (patch: Partial<User>) => {
+    setUser((prev) => {
+      if (!prev) return prev;
+      const updated = { ...prev, ...patch };
+      localStorage.setItem('medifind_user', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
   const setDemoUser = (role: UserRole) => {
+    if (!IS_DEMO_MODE) return;
     const demo = DEMO_USERS[role];
-    const mockToken = `demo-token-${role}`;
-    setUser(demo);
-    setToken(mockToken);
-    apiClient.setToken(mockToken);
-    localStorage.setItem('medifind_user', JSON.stringify(demo));
+    persistSession(demo, `demo-token-${role}`);
   };
 
   return (
@@ -193,10 +198,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         token,
         isLoading,
         isAuthenticated: !!user,
+        isDemoMode: IS_DEMO_MODE,
         login,
         loginWithGoogle,
         register,
         logout,
+        updateUser,
         setDemoUser,
       }}
     >

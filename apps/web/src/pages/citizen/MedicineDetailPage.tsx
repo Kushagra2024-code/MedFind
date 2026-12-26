@@ -23,6 +23,8 @@ export const MedicineDetailPage: React.FC = () => {
   const { data: subsData, isLoading: subsLoading } = useMedicineSubstitutes(id);
 
   const [reserveTarget, setReserveTarget] = useState<{
+    pharmacyId?: string;
+    medicineId?: string;
     medicineName: string;
     pharmacyName?: string;
     pricePaise: number;
@@ -236,6 +238,7 @@ export const MedicineDetailPage: React.FC = () => {
                       type="button"
                       onClick={() =>
                         setReserveTarget({
+                          medicineId: alt.medicine.id,
                           medicineName: alt.medicine.name,
                           pricePaise: alt.pricePaise,
                         })
@@ -265,6 +268,8 @@ export const MedicineDetailPage: React.FC = () => {
       <ReservationModal
         isOpen={!!reserveTarget}
         onClose={() => setReserveTarget(null)}
+        pharmacyId={reserveTarget?.pharmacyId}
+        medicineId={reserveTarget?.medicineId}
         medicineName={reserveTarget?.medicineName || ''}
         pharmacyName={reserveTarget?.pharmacyName || 'Nearest In-Stock Partner Pharmacy'}
         pricePaise={reserveTarget?.pricePaise || 2000}

@@ -1,26 +1,40 @@
 import { prisma, User, RefreshToken } from '@medifind/db';
 import { RegisterDto, UserRole } from '@medifind/shared';
 
+const userWithPharmacyInclude = {
+  pharmacyMemberships: {
+    select: { pharmacyId: true },
+    take: 1,
+  },
+} as const;
+
+export type UserWithPharmacy = User & {
+  pharmacyMemberships?: Array<{ pharmacyId: string }>;
+};
+
 export class AuthRepository {
-  async findByEmail(email: string): Promise<User | null> {
+  async findByEmail(email: string): Promise<UserWithPharmacy | null> {
     return prisma.user.findFirst({
       where: { email: { equals: email, mode: 'insensitive' } },
+      include: userWithPharmacyInclude,
     });
   }
 
-  async findById(id: string): Promise<User | null> {
+  async findById(id: string): Promise<UserWithPharmacy | null> {
     return prisma.user.findUnique({
       where: { id },
+      include: userWithPharmacyInclude,
     });
   }
 
-  async findByGoogleSub(sub: string): Promise<User | null> {
+  async findByGoogleSub(sub: string): Promise<UserWithPharmacy | null> {
     return prisma.user.findUnique({
       where: { googleSub: sub },
+      include: userWithPharmacyInclude,
     });
   }
 
-  async createUser(data: RegisterDto & { passwordHash?: string; googleSub?: string }): Promise<User> {
+  async createUser(data: RegisterDto & { passwordHash?: string; googleSub?: string }): Promise<UserWithPharmacy> {
     return prisma.user.create({
       data: {
         email: data.email,
@@ -30,6 +44,7 @@ export class AuthRepository {
         role: data.role as any,
         language: data.language ?? 'en',
       },
+      include: userWithPharmacyInclude,
     });
   }
 
@@ -37,6 +52,14 @@ export class AuthRepository {
     await prisma.user.update({
       where: { id },
       data: { lastLoginAt: new Date() },
+    });
+  }
+
+  async linkGoogleSub(id: string, googleSub: string): Promise<UserWithPharmacy> {
+    return prisma.user.update({
+      where: { id },
+      data: { googleSub },
+      include: userWithPharmacyInclude,
     });
   }
 

@@ -15,6 +15,7 @@ export interface MedicineSearchRow {
   form_class: string;
   manufacturer_name: string | null;
   sim: number;
+  total_count: number;
 }
 
 export class MedicinesRepository {
@@ -40,7 +41,8 @@ export class MedicinesRepository {
         df.name AS dosage_form_name,
         df.form_class,
         mf.name AS manufacturer_name,
-        COALESCE(similarity(lower(m.brand_name), ${qClean}), 0) AS sim
+        COALESCE(similarity(lower(m.brand_name), ${qClean}), 0) AS sim,
+        COUNT(*) OVER()::integer AS total_count
       FROM medicines m
       JOIN dosage_forms df ON df.id = m.dosage_form_id
       LEFT JOIN manufacturers mf ON mf.id = m.manufacturer_id

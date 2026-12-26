@@ -4,8 +4,9 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useTranslation } from 'react-i18next';
-import { Building2, UploadCloud, CheckCircle2 } from 'lucide-react';
+import { Building2, UploadCloud, CheckCircle2, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
+import { apiClient } from '../../lib/api';
 
 const pharmacyRegisterSchema = z.object({
   pharmacyName: z.string().min(3, 'Pharmacy name must be at least 3 characters'),
@@ -29,8 +30,9 @@ type PharmacyRegisterFormValues = z.infer<typeof pharmacyRegisterSchema>;
 export const RegisterPage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { register: registerAuth } = useAuth();
+  const { register: registerAuth, updateUser } = useAuth();
   const [isSuccess, setIsSuccess] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
 
   const {
@@ -48,6 +50,7 @@ export const RegisterPage: React.FC = () => {
   });
 
   const onSubmit = async (values: PharmacyRegisterFormValues) => {
+    setSubmitError(null);
     try {
       await registerAuth({
         email: values.email,
@@ -55,12 +58,32 @@ export const RegisterPage: React.FC = () => {
         role: 'PHARMACY_OWNER',
         password: values.password,
       });
+
+      const createdPharmacy = await apiClient.post<{ id?: string }>('/pharmacies/register', {
+        name: values.pharmacyName,
+        kind: 'PARTNER',
+        addressLine: values.address,
+        pincode: values.pincode,
+        district: values.state,
+        state: values.state,
+        phone: values.phone,
+        lat: Number(values.lat),
+        lng: Number(values.lng),
+        drugLicenceNo: values.licenceNumber,
+      });
+
+      if (createdPharmacy?.id) {
+        updateUser({ pharmacyId: createdPharmacy.id });
+      }
+
       setIsSuccess(true);
       setTimeout(() => {
         navigate('/pharmacy/dashboard');
       }, 1500);
-    } catch {
-      // Handled in auth hook
+    } catch (err: unknown) {
+      setSubmitError(
+        err instanceof Error ? err.message : 'Unable to register pharmacy. Please verify details and try again.'
+      );
     }
   };
 
@@ -92,6 +115,16 @@ export const RegisterPage: React.FC = () => {
             Join the national verified medicine network. Connect with nearby citizens and sync your pharmacy inventory.
           </p>
         </div>
+
+        {submitError && (
+          <div
+            role="alert"
+            className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 flex items-center gap-3"
+          >
+            <AlertCircle className="w-5 h-5 text-red-600 shrink-0" aria-hidden="true" />
+            <span className="text-sm font-medium">{submitError}</span>
+          </div>
+        )}
 
         {isSuccess && (
           <div

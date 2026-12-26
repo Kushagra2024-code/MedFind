@@ -50,14 +50,16 @@ export function compare(ref: Signature, cand: Signature, ctx: RuleContext): Deci
     return resultC(['FORM_CLASS_DIFFERS'], ctx);
   }
 
-  // 4. Strength (#4) and Expression — Exact decimal comparison
+  // 4. Strength (#4) and Expression — Exact decimal and canonical unit comparison
   for (const rp of ref.parts) {
     const cp = cand.parts.find((p) => p.ingredientId === rp.ingredientId);
     if (!cp) {
       return resultC(['INGREDIENT_SET_DIFFERS'], ctx);
     }
 
-    if (rp.perBasis !== cp.perBasis || !decEq(rp.strengthMg, cp.strengthMg)) {
+    const refUnit = (rp.strengthUnit ?? 'mg').toLowerCase();
+    const candUnit = (cp.strengthUnit ?? 'mg').toLowerCase();
+    if (refUnit !== candUnit || rp.perBasis !== cp.perBasis || !decEq(rp.strengthMg, cp.strengthMg)) {
       return resultC(['STRENGTH_DIFFERS'], ctx);
     }
 
@@ -85,22 +87,30 @@ export function compare(ref: Signature, cand: Signature, ctx: RuleContext): Deci
     }
   }
 
-  // 6. Policy (#8, Part 1): Narrow Therapeutic Index (NTI) or Never-Interchange
+  // 6. Release Profile (#6) — Block incompatible release profiles (e.g. IR vs SR/ER/XR/CR/DR)
+  if (ref.release !== cand.release) {
+    return resultC(['RELEASE_PROFILE_DIFFERS'], ctx);
+  }
+
+  // 7. Policy (#8, Part 1): Never-Interchange, Same-Manufacturer, and NTI rules
   for (const p of ref.parts) {
     const pol = ctx.policy(p.ingredientId);
     if (pol?.neverInterchange) {
-      reasons.push('NEVER_INTERCHANGE');
-      capB = true;
-    } else if (pol?.nti) {
+      return resultC(['NEVER_INTERCHANGE'], ctx);
+    }
+    if (pol?.requireSameManufacturer) {
+      if (
+        ref.manufacturerId == null ||
+        cand.manufacturerId == null ||
+        ref.manufacturerId !== cand.manufacturerId
+      ) {
+        return resultC(['MANUFACTURER_DIFFERS'], ctx);
+      }
+    }
+    if (pol?.nti) {
       reasons.push('NTI_REQUIRES_REVIEW');
       capB = true;
     }
-  }
-
-  // 7. Release Profile (#6)
-  if (ref.release !== cand.release) {
-    reasons.push('RELEASE_PROFILE_DIFFERS');
-    capB = true;
   }
 
   // 8. Tier Assignment (#8, Part 2): Needs an approved class under the current rule version for Tier A

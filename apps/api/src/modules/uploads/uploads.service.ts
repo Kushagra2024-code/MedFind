@@ -1,7 +1,8 @@
 import crypto from 'crypto';
+import path from 'path';
 import { parse } from 'csv-parse/sync';
 import { prisma } from '@medifind/db';
-import { JwtTokenPayload, UserRole } from '@medifind/shared';
+import { JwtTokenPayload, StockStatus, UpdateSource, UserRole } from '@medifind/shared';
 import { AppError } from '../../middleware/errorHandler.js';
 
 export class UploadsService {
@@ -46,42 +47,84 @@ export class UploadsService {
       };
     }
 
-    const storageKey = `uploads/inventory/${pharmacyId}/${Date.now()}_${originalName.replace(/\s+/g, '_')}`;
+    const safeFileName = path.basename(originalName).replace(/[^a-zA-Z0-9._-]/g, '_');
+    const storageKey = `uploads/inventory/${pharmacyId}/${Date.now()}_${safeFileName}`;
     const preview = await this.buildRowPreview(parsedRecords);
 
-    const upload = await prisma.inventoryUpload.create({
-      data: {
-        pharmacyId,
-        uploadedBy: userId,
-        fileSha256,
-        storageKey,
-        status: preview.ambiguousCount > 0 ? 'NEEDS_REVIEW' : 'COMMITTED',
-        totalRows: preview.totalRows,
-        matchedRows: preview.matchedCount,
-        ambiguousRows: preview.ambiguousCount,
-        rejectedRows: preview.rejectedCount,
-      },
-    });
-
-    if (preview.rows.length > 0) {
-      await prisma.inventoryUploadRow.createMany({
-        data: preview.rows.map((r, idx) => ({
-          uploadId: upload.id,
-          rowNo: r.rowNumber,
-          raw: parsedRecords[idx] || {},
-          state: r.status,
-          medicineId: (r.matchedMedicine?.id as string | undefined) ?? null,
-          errorCodes: r.rejectionReason ? [r.rejectionReason] : [],
-        })),
+    const upload = await prisma.$transaction(async (tx) => {
+      const createdUpload = await tx.inventoryUpload.create({
+        data: {
+          pharmacyId,
+          uploadedBy: userId,
+          fileSha256,
+          storageKey,
+          status: preview.ambiguousCount > 0 ? 'NEEDS_REVIEW' : 'COMMITTED',
+          totalRows: preview.totalRows,
+          matchedRows: preview.matchedCount,
+          ambiguousRows: preview.ambiguousCount,
+          rejectedRows: preview.rejectedCount,
+        },
       });
-    }
+
+      if (preview.rows.length > 0) {
+        await tx.inventoryUploadRow.createMany({
+          data: preview.rows.map((r, idx) => ({
+            uploadId: createdUpload.id,
+            rowNo: r.rowNumber,
+            raw: parsedRecords[idx] || {},
+            state: r.status,
+            medicineId: (r.matchedMedicine?.id as string | undefined) ?? null,
+            errorCodes: r.rejectionReason ? [r.rejectionReason] : [],
+          })),
+        });
+      }
+
+      // Commit matched inventory rows atomically to inventory_items
+      const now = new Date();
+      for (const row of preview.rows) {
+        if (row.status === 'MATCHED' && row.matchedMedicine?.id && row.parsedPrice) {
+          const medicineId = row.matchedMedicine.id as string;
+          await tx.inventoryItem.upsert({
+            where: {
+              pharmacyId_medicineId: {
+                pharmacyId,
+                medicineId,
+              },
+            },
+            update: {
+              status: row.parsedStockStatus as any,
+              quantity: row.parsedQuantity ?? null,
+              pricePaise: row.parsedPrice,
+              lastConfirmedAt: now,
+              updatedBy: userId,
+              updateSource: UpdateSource.CSV as any,
+            },
+            create: {
+              pharmacyId,
+              medicineId,
+              status: row.parsedStockStatus as any,
+              quantity: row.parsedQuantity ?? null,
+              pricePaise: row.parsedPrice,
+              lastConfirmedAt: now,
+              updatedBy: userId,
+              updateSource: UpdateSource.CSV as any,
+            },
+          });
+        }
+      }
+
+      return createdUpload;
+    });
 
     return {
       upload,
       uploadId: upload.id,
       ...preview,
       isDuplicate: false,
-      message: 'File parsed and processed against the MediFind catalog.',
+      message:
+        preview.matchedCount > 0
+          ? `Committed ${preview.matchedCount} matched items to live pharmacy inventory.`
+          : 'File parsed and processed against the MediFind catalog.',
     };
   }
 
@@ -90,19 +133,22 @@ export class UploadsService {
     let ambiguousCount = 0;
     let rejectedCount = 0;
 
+    const maxRows = 2000;
     const rows = [] as Array<{
       rowNumber: number;
       rawText: string;
       parsedName: string;
       parsedStrength?: string;
       parsedPrice?: number;
+      parsedStockStatus: StockStatus;
+      parsedQuantity?: number;
       status: 'MATCHED' | 'AMBIGUOUS' | 'REJECTED';
       matchedMedicine?: Record<string, unknown>;
       candidates?: Record<string, unknown>[];
       rejectionReason?: string;
     }>;
 
-    for (let i = 0; i < Math.min(records.length, 200); i++) {
+    for (let i = 0; i < Math.min(records.length, maxRows); i++) {
       const raw = records[i];
       const rowNumber = i + 1;
       const name = (
@@ -123,6 +169,18 @@ export class UploadsService {
         raw.price ||
         ''
       ).trim();
+      const stockRaw = (raw.InStock || raw.in_stock || raw.StockStatus || raw.stock_status || 'true')
+        .trim()
+        .toUpperCase();
+      const parsedStockStatus: StockStatus =
+        stockRaw === 'FALSE' || stockRaw === '0' || stockRaw === 'NO' || stockRaw === 'OUT'
+          ? StockStatus.OUT
+          : stockRaw === 'LOW'
+            ? StockStatus.LOW
+            : StockStatus.IN_STOCK;
+      const qtyRaw = (raw.Quantity || raw.quantity || raw.Qty || '').trim();
+      const qtyParsed = qtyRaw ? parseInt(qtyRaw, 10) : NaN;
+      const parsedQuantity = Number.isFinite(qtyParsed) && qtyParsed >= 0 ? qtyParsed : undefined;
 
       const rawText = Object.values(raw).join(', ');
       const priceRupees = priceStr ? parseFloat(priceStr) : NaN;
@@ -136,6 +194,8 @@ export class UploadsService {
           parsedName: '(Missing Drug Name)',
           parsedStrength: strength || undefined,
           parsedPrice,
+          parsedStockStatus,
+          parsedQuantity,
           status: 'REJECTED',
           rejectionReason: 'Missing medicine name column (DrugName / brand_name)',
         });
@@ -149,6 +209,8 @@ export class UploadsService {
           rawText,
           parsedName: name,
           parsedStrength: strength || undefined,
+          parsedStockStatus,
+          parsedQuantity,
           status: 'REJECTED',
           rejectionReason: 'Missing or invalid positive price value',
         });
@@ -194,6 +256,23 @@ export class UploadsService {
       });
 
       if (exact || matches.length === 1) {
+        const chosen = exact || matches[0];
+        if (chosen.mrpPaise && parsedPrice > chosen.mrpPaise) {
+          rejectedCount++;
+          rows.push({
+            rowNumber,
+            rawText,
+            parsedName: name,
+            parsedStrength: strength || undefined,
+            parsedPrice,
+            parsedStockStatus,
+            parsedQuantity,
+            status: 'REJECTED',
+            rejectionReason: `Selling price (₹${(parsedPrice / 100).toFixed(2)}) exceeds official MRP (₹${(chosen.mrpPaise / 100).toFixed(2)})`,
+          });
+          continue;
+        }
+
         matchedCount++;
         rows.push({
           rowNumber,
@@ -201,8 +280,10 @@ export class UploadsService {
           parsedName: name,
           parsedStrength: strength || undefined,
           parsedPrice,
+          parsedStockStatus,
+          parsedQuantity,
           status: 'MATCHED',
-          matchedMedicine: mapMed(exact || matches[0]),
+          matchedMedicine: mapMed(chosen),
         });
       } else if (matches.length > 1) {
         ambiguousCount++;
@@ -212,6 +293,8 @@ export class UploadsService {
           parsedName: name,
           parsedStrength: strength || undefined,
           parsedPrice,
+          parsedStockStatus,
+          parsedQuantity,
           status: 'AMBIGUOUS',
           candidates: matches.map(mapMed),
         });
@@ -223,6 +306,8 @@ export class UploadsService {
           parsedName: name,
           parsedStrength: strength || undefined,
           parsedPrice,
+          parsedStockStatus,
+          parsedQuantity,
           status: 'REJECTED',
           rejectionReason: `No verified medicine found matching "${name}"`,
         });
@@ -231,6 +316,7 @@ export class UploadsService {
 
     return {
       totalRows: rows.length,
+      truncated: records.length > maxRows,
       matchedCount,
       ambiguousCount,
       rejectedCount,
@@ -239,6 +325,10 @@ export class UploadsService {
   }
 
   async getUploadStatus(uploadId: string, user: JwtTokenPayload) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(uploadId)) {
+      throw new AppError('Invalid uploadId format', 400);
+    }
+
     const upload = await prisma.inventoryUpload.findUnique({
       where: { id: uploadId },
       include: {

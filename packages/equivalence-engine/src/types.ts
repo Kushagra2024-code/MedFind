@@ -12,6 +12,7 @@ export type Reason =
   | 'RELEASE_PROFILE_DIFFERS'
   | 'NTI_REQUIRES_REVIEW'
   | 'NEVER_INTERCHANGE'
+  | 'MANUFACTURER_DIFFERS'
   | 'CLASS_NOT_APPROVED'
   | 'SALT_RULE_APPLIES'
   | 'EXACT_MATCH_APPROVED';
@@ -20,7 +21,8 @@ export interface IngredientPart {
   ingredientId: number;
   saltFormId: number | null; // null only if the ingredient has no salt (explicitly known)
   saltUnknown: boolean;
-  strengthMg: string; // decimal string, canonical mg per basis (exact decimal representation)
+  strengthMg: string; // canonical decimal value string (in mg for mass units, or original unit otherwise)
+  strengthUnit?: string; // canonical unit (e.g. 'mg', 'iu', 'ml', '%', 'meq', 'mmol')
   perBasis: 'PER_UNIT' | 'PER_5ML' | 'PER_ML' | 'PER_GRAM';
   expressedAs: 'SALT' | 'BASE';
 }
@@ -30,6 +32,7 @@ export interface Signature {
   formClass: string;
   release: string; // e.g. 'IR', 'SR', 'ER'
   route: string; // e.g. 'ORAL'
+  manufacturerId?: number | string | null;
 }
 
 export interface Decision {
@@ -80,5 +83,6 @@ export interface MedicineRecord {
   formClass: string;
   releaseProfile: string;
   route: string;
+  manufacturerId?: number | string | null;
   compositions: CompositionInput[];
 }

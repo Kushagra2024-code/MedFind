@@ -20,7 +20,6 @@ services:
       pnpm --filter @medifind/api build
     startCommand: >-
       pnpm --filter @medifind/db exec prisma migrate deploy &&
-      pnpm --filter @medifind/db seed:prod &&
       node apps/api/dist/index.js
     envVars:
       - key: NODE_VERSION
@@ -41,19 +40,22 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
+      - key: REDIS_URL
+        sync: false
       - key: DEMO_MODE
         value: "false"
       - key: EQUIVALENCE_ENGINE_VERSION
         value: "1"
 
-  # Optional background pg-boss worker (requires paid Render plan for worker services):
+  # Background pg-boss worker (enable when running a dedicated background worker service;
+  # seed production DB once via one-off command: `pnpm --filter @medifind/db seed:prod`):
   # - type: worker
   #   name: medifind-worker
   #   runtime: node
   #   plan: starter
   #   region: singapore
   #   buildCommand: >-
-  #     pnpm install --frozen-lockfile &&
+  #     NODE_ENV=development pnpm install --frozen-lockfile &&
   #     pnpm --filter @medifind/db prisma:generate &&
   #     pnpm --filter './packages/*' build &&
   #     pnpm --filter @medifind/worker build
@@ -72,4 +74,8 @@ services:
   #     - key: JWT_ACCESS_SECRET
   #       sync: false
   #     - key: JWT_REFRESH_SECRET
+  #       sync: false
+  #     - key: EMAIL_API_KEY
+  #       sync: false
+  #     - key: EMAIL_FROM
   #       sync: false

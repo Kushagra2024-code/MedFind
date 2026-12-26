@@ -1,7 +1,9 @@
 import argon2 from 'argon2';
 import crypto from 'crypto';
+import { OAuth2Client } from 'google-auth-library';
 import jwt from 'jsonwebtoken';
 import { env } from '@medifind/config';
+import { prisma } from '@medifind/db';
 import {
   AuthResponse,
   AuthUser,
@@ -14,8 +16,14 @@ import { AppError } from '../../middleware/errorHandler.js';
 import { auditService } from '../audit/audit.service.js';
 import { authRepository } from './auth.repository.js';
 
+const googleOAuthClient = new OAuth2Client();
+
 export class AuthService {
-  async register(data: RegisterDto, ipAddress?: string): Promise<{ auth: AuthResponse; refreshToken: string }> {
+  async register(
+    data: RegisterDto,
+    ipAddress?: string,
+    userAgent?: string
+  ): Promise<{ auth: AuthResponse; refreshToken: string }> {
     const existing = await authRepository.findByEmail(data.email);
     if (existing) {
       throw new AppError('Email is already registered', 409);
@@ -41,10 +49,14 @@ export class AuthService {
       ipAddress,
     });
 
-    return this.generateSession(user, ipAddress);
+    return this.generateSession(user, userAgent);
   }
 
-  async login(data: LoginDto, ipAddress?: string): Promise<{ auth: AuthResponse; refreshToken: string }> {
+  async login(
+    data: LoginDto,
+    ipAddress?: string,
+    userAgent?: string
+  ): Promise<{ auth: AuthResponse; refreshToken: string }> {
     const user = await authRepository.findByEmail(data.email);
     if (!user || !user.passwordHash) {
       throw new AppError('Invalid email or password', 401);
@@ -70,49 +82,77 @@ export class AuthService {
       ipAddress,
     });
 
-    return this.generateSession(user, ipAddress);
+    return this.generateSession(user, userAgent);
   }
 
   /**
-   * Implements refresh token rotation with family reuse detection per plan §5.5 & §6.4
+   * Implements atomic refresh token rotation with family reuse detection per plan §5.5 & §6.4
    */
   async refresh(tokenString: string, userAgent?: string): Promise<{ auth: AuthResponse; refreshToken: string }> {
     const tokenHash = this.hashToken(tokenString);
-    const existing = await authRepository.findRefreshToken(tokenHash);
-
-    if (!existing) {
-      throw new AppError('Invalid refresh token', 401);
-    }
-
-    // Reuse detection: If token was already used or revoked, an attacker may have compromised it!
-    if (existing.usedAt || existing.revokedAt) {
-      await authRepository.revokeFamily(existing.familyId);
-      throw new AppError('Refresh token reuse detected. All sessions revoked.', 401);
-    }
-
-    if (new Date() > existing.expiresAt) {
-      throw new AppError('Refresh token expired. Please log in again.', 401);
-    }
-
-    // Mark current token as used
-    await authRepository.markTokenUsed(existing.id);
-
-    const user = await authRepository.findById(existing.userId);
-    if (!user || !user.isActive) {
-      throw new AppError('User not found or account inactive', 401);
-    }
-
-    // Rotate: Issue new refresh token within the same family
     const newRefreshToken = crypto.randomBytes(40).toString('hex');
     const newExpiresAt = new Date();
     newExpiresAt.setDate(newExpiresAt.getDate() + env.JWT_REFRESH_EXPIRES_DAYS);
 
-    await authRepository.createRefreshToken({
-      userId: user.id,
-      familyId: existing.familyId,
-      tokenHash: this.hashToken(newRefreshToken),
-      expiresAt: newExpiresAt,
-      userAgent,
+    const user = await prisma.$transaction(async (tx) => {
+      const existing = await tx.refreshToken.findUnique({
+        where: { tokenHash },
+      });
+
+      if (!existing) {
+        throw new AppError('Invalid refresh token', 401);
+      }
+
+      // Reuse detection: If token was already used or revoked, revoke the token family
+      if (existing.usedAt || existing.revokedAt) {
+        await tx.refreshToken.updateMany({
+          where: { familyId: existing.familyId },
+          data: { revokedAt: new Date() },
+        });
+        throw new AppError('Refresh token reuse detected. All sessions revoked.', 401);
+      }
+
+      if (new Date() > existing.expiresAt) {
+        throw new AppError('Refresh token expired. Please log in again.', 401);
+      }
+
+      // Atomic conditional consume prevents concurrent 401 refresh race conditions
+      const consumed = await tx.refreshToken.updateMany({
+        where: { id: existing.id, usedAt: null, revokedAt: null },
+        data: { usedAt: new Date() },
+      });
+      if (consumed.count !== 1) {
+        await tx.refreshToken.updateMany({
+          where: { familyId: existing.familyId },
+          data: { revokedAt: new Date() },
+        });
+        throw new AppError('Refresh token reuse detected. All sessions revoked.', 401);
+      }
+
+      const foundUser = await tx.user.findUnique({
+        where: { id: existing.userId },
+        include: {
+          pharmacyMemberships: {
+            select: { pharmacyId: true },
+            take: 1,
+          },
+        },
+      });
+      if (!foundUser || !foundUser.isActive) {
+        throw new AppError('User not found or account inactive', 401);
+      }
+
+      await tx.refreshToken.create({
+        data: {
+          userId: foundUser.id,
+          familyId: existing.familyId,
+          tokenHash: this.hashToken(newRefreshToken),
+          expiresAt: newExpiresAt,
+          userAgent,
+        },
+      });
+
+      return foundUser;
     });
 
     const accessToken = this.signAccessToken(user);
@@ -137,7 +177,8 @@ export class AuthService {
 
   async googleAuth(
     idToken: string,
-    ipAddress?: string
+    ipAddress?: string,
+    userAgent?: string
   ): Promise<{ auth: AuthResponse; refreshToken: string }> {
     let email: string;
     let name: string;
@@ -157,42 +198,31 @@ export class AuthService {
         throw new AppError('Invalid Google authentication token', 400);
       }
     } else {
-      // Cryptographically verify Google ID Token with Google OAuth tokeninfo endpoint
-      try {
-        const url = `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`;
-        const res = await fetch(url);
-        if (!res.ok) {
-          throw new Error('Google token verification failed');
-        }
-        const info = (await res.json()) as {
-          sub?: string;
-          email?: string;
-          name?: string;
-          aud?: string;
-          email_verified?: string | boolean;
-        };
+      if (!env.GOOGLE_CLIENT_ID) {
+        throw new AppError('Google OAuth is not configured on this server', 503);
+      }
 
-        if (!info.sub || !info.email) {
+      try {
+        const ticket = await googleOAuthClient.verifyIdToken({
+          idToken,
+          audience: env.GOOGLE_CLIENT_ID,
+        });
+        const payload = ticket.getPayload();
+
+        if (!payload?.sub || !payload?.email) {
           throw new Error('Missing sub or email in Google token');
         }
 
-        // Verify audience if configured in environment
-        if (env.GOOGLE_CLIENT_ID && info.aud !== env.GOOGLE_CLIENT_ID) {
-          throw new AppError('Google token audience mismatch', 401);
-        }
-
-        const isVerified =
-          info.email_verified === true || info.email_verified === 'true';
-        if (!isVerified) {
+        if (payload.email_verified !== true) {
           throw new AppError('Google email address must be verified', 401);
         }
 
-        email = info.email;
-        name = info.name || 'Google User';
-        googleSub = info.sub;
+        email = payload.email;
+        name = payload.name || 'Google User';
+        googleSub = payload.sub;
       } catch (err: any) {
         if (err instanceof AppError) throw err;
-        throw new AppError('Invalid or unverified Google authentication token', 401, err);
+        throw new AppError('Invalid or unverified Google authentication token', 401);
       }
     }
 
@@ -200,7 +230,7 @@ export class AuthService {
     if (!user) {
       user = await authRepository.findByEmail(email);
       if (user) {
-        // Link google sub to existing account
+        user = await authRepository.linkGoogleSub(user.id, googleSub);
       } else {
         user = await authRepository.createUser({
           email,
@@ -213,9 +243,22 @@ export class AuthService {
       }
     }
 
+    if (!user.isActive) {
+      throw new AppError('Account is disabled. Please contact support.', 403);
+    }
+
     await authRepository.updateLastLogin(user.id);
 
-    return this.generateSession(user, ipAddress);
+    await auditService.logAction({
+      actorId: user.id,
+      actorRole: user.role as UserRole,
+      action: 'USER_GOOGLE_LOGIN',
+      entity: 'users',
+      entityId: user.id,
+      ipAddress,
+    });
+
+    return this.generateSession(user, userAgent);
   }
 
   private async generateSession(
@@ -264,12 +307,14 @@ export class AuthService {
   }
 
   private mapUser(user: any): AuthUser {
+    const pharmacyId = user.pharmacyMemberships?.[0]?.pharmacyId;
     return {
       id: user.id,
       email: user.email,
       fullName: user.fullName,
       role: user.role,
       language: user.language,
+      ...(pharmacyId ? { pharmacyId } : {}),
     };
   }
 }

@@ -2,8 +2,26 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../lib/api';
 import { InventoryItem, InventoryUploadSummary } from '../types';
 
+const IS_DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true';
+
 interface InventoryResponse {
   inventory: InventoryItem[];
+}
+
+interface ApiInventoryItem {
+  id: string;
+  medicineId: string;
+  status: 'IN_STOCK' | 'LOW' | 'OUT' | 'UNKNOWN';
+  quantity?: number | null;
+  pricePaise?: number | null;
+  lastConfirmedAt?: string;
+  freshnessBand?: 'FRESH' | 'AGING' | 'STALE';
+  medicine?: {
+    id?: string;
+    brandName?: string;
+    dosageFormName?: string;
+    mrpPaise?: number | null;
+  };
 }
 
 export const useInventory = (pharmacyId?: string) => {
@@ -11,16 +29,61 @@ export const useInventory = (pharmacyId?: string) => {
 
   const query = useQuery<InventoryResponse, Error>({
     queryKey: ['pharmacy-inventory', pharmacyId],
+    enabled: Boolean(pharmacyId) || IS_DEMO_MODE,
     queryFn: async () => {
-      const url = pharmacyId ? `/pharmacy/inventory?pharmacyId=${pharmacyId}` : '/pharmacy/inventory';
-      return apiClient.get<InventoryResponse>(url);
+      if (!pharmacyId) {
+        return apiClient.get<InventoryResponse>('/pharmacy/inventory');
+      }
+
+      const res = await apiClient.get<{ items?: ApiInventoryItem[]; inventory?: InventoryItem[] }>(
+        `/pharmacies/${pharmacyId}/inventory`
+      );
+      if (Array.isArray(res.inventory)) {
+        return { inventory: res.inventory };
+      }
+
+      const items = Array.isArray(res.items) ? res.items : [];
+      return {
+        inventory: items.map((item) => ({
+          id: item.id,
+          medicineId: item.medicineId,
+          medicineName: item.medicine?.brandName || 'Medicine',
+          brandName: item.medicine?.brandName,
+          dosageForm: item.medicine?.dosageFormName || 'Unit',
+          strength: '',
+          inStock: item.status === 'IN_STOCK' || item.status === 'LOW',
+          quantity: item.quantity ?? (item.status === 'IN_STOCK' ? 1 : 0),
+          pricePaise: item.pricePaise ?? item.medicine?.mrpPaise ?? 0,
+          mrpPaise: item.medicine?.mrpPaise ?? item.pricePaise ?? 0,
+          lastConfirmedAt: item.lastConfirmedAt || new Date().toISOString(),
+          freshness: item.freshnessBand || 'STALE',
+        })),
+      };
     },
     staleTime: 1000 * 60 * 2,
   });
 
+  const findCachedItem = (idOrMedicineId: string): InventoryItem | undefined => {
+    const cached = queryClient.getQueryData<InventoryResponse>(['pharmacy-inventory', pharmacyId]);
+    return cached?.inventory?.find(
+      (item) => item.id === idOrMedicineId || item.medicineId === idOrMedicineId
+    );
+  };
+
   const updateStockMutation = useMutation({
     mutationFn: async ({ id, inStock }: { id: string; inStock: boolean }) => {
-      return apiClient.patch(`/pharmacy/inventory/${id}/stock`, { inStock });
+      if (!pharmacyId) {
+        throw new Error('No pharmacy linked to this account.');
+      }
+      const existing = findCachedItem(id);
+      const medicineId = existing?.medicineId || id;
+      return apiClient.put(`/pharmacies/${pharmacyId}/inventory/${medicineId}`, {
+        status: inStock ? 'IN_STOCK' : 'OUT',
+        quantity: inStock ? Math.max(1, existing?.quantity ?? 1) : 0,
+        ...(existing?.pricePaise && existing.pricePaise > 0
+          ? { pricePaise: existing.pricePaise }
+          : {}),
+      });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['pharmacy-inventory'] });
@@ -29,7 +92,16 @@ export const useInventory = (pharmacyId?: string) => {
 
   const updatePriceMutation = useMutation({
     mutationFn: async ({ id, pricePaise }: { id: string; pricePaise: number }) => {
-      return apiClient.patch(`/pharmacy/inventory/${id}/price`, { pricePaise });
+      if (!pharmacyId) {
+        throw new Error('No pharmacy linked to this account.');
+      }
+      const existing = findCachedItem(id);
+      const medicineId = existing?.medicineId || id;
+      return apiClient.put(`/pharmacies/${pharmacyId}/inventory/${medicineId}`, {
+        status: existing ? (existing.inStock ? 'IN_STOCK' : 'OUT') : 'IN_STOCK',
+        quantity: existing?.quantity ?? 1,
+        pricePaise,
+      });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['pharmacy-inventory'] });
@@ -38,6 +110,18 @@ export const useInventory = (pharmacyId?: string) => {
 
   const uploadCsvMutation = useMutation({
     mutationFn: async (file: File): Promise<InventoryUploadSummary> => {
+      if (!IS_DEMO_MODE) {
+        if (!pharmacyId) {
+          throw new Error('Please register or link a pharmacy before uploading CSV inventory.');
+        }
+        const formData = new FormData();
+        formData.append('file', file);
+        return apiClient.request<InventoryUploadSummary>(`/uploads/${pharmacyId}/csv`, {
+          method: 'POST',
+          body: formData,
+        });
+      }
+
       const token = apiClient.getToken();
       const hasRealToken = Boolean(
         token && !token.startsWith('demo-token-') && !token.startsWith('mock-')
@@ -52,7 +136,7 @@ export const useInventory = (pharmacyId?: string) => {
             body: formData,
           });
         } catch {
-          // Fall through to client-side CSV parsing & live catalog search in demo mode
+          // Demo-only client-side CSV parsing fallback
         }
       }
 

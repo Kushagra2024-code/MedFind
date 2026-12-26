@@ -12,35 +12,36 @@ export class PharmaciesRepository {
     data: RegisterPharmacyDto,
     ownerUserId: string
   ): Promise<Pharmacy> {
-    const pharmacy = await prisma.pharmacy.create({
-      data: {
-        name: data.name,
-        kind: data.kind as any,
-        addressLine: data.addressLine,
-        pincode: data.pincode,
-        district: data.district,
-        state: data.state,
-        phone: data.phone,
-        drugLicenceNo: data.drugLicenceNo,
-        verifyStatus: VerifyStatus.PENDING,
-        openingHours: data.openingHours as any,
-        members: {
-          create: {
-            userId: ownerUserId,
-            memberRole: 'OWNER',
+    return prisma.$transaction(async (tx) => {
+      const pharmacy = await tx.pharmacy.create({
+        data: {
+          name: data.name,
+          kind: data.kind as any,
+          addressLine: data.addressLine,
+          pincode: data.pincode,
+          district: data.district,
+          state: data.state,
+          phone: data.phone,
+          drugLicenceNo: data.drugLicenceNo,
+          verifyStatus: VerifyStatus.PENDING,
+          openingHours: data.openingHours as any,
+          members: {
+            create: {
+              userId: ownerUserId,
+              memberRole: 'OWNER',
+            },
           },
         },
-      },
+      });
+
+      await tx.$executeRaw`
+        UPDATE pharmacies
+        SET location = ST_SetSRID(ST_MakePoint(${data.lng}, ${data.lat}), 4326)::geography
+        WHERE id = ${pharmacy.id}::uuid
+      `;
+
+      return pharmacy;
     });
-
-    // Set geography point via raw SQL
-    await prisma.$executeRawUnsafe(`
-      UPDATE pharmacies
-      SET location = ST_SetSRID(ST_MakePoint(${data.lng}, ${data.lat}), 4326)::geography
-      WHERE id = '${pharmacy.id}'::uuid
-    `);
-
-    return pharmacy;
   }
 
   async findNearby(query: NearbyPharmaciesQuery): Promise<NearbyPharmacyRow[]> {

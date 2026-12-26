@@ -13,8 +13,8 @@ export class MedicinesService {
   async search(query: SearchMedicineQuery, userId?: string): Promise<{ items: MedicineSearchItem[]; total: number }> {
     let searchTerm = query.q.trim();
 
-    // If input was voice or natural language text, extract entity through AI
-    if (query.input_mode === InputMode.VOICE || searchTerm.includes(' ')) {
+    // Only invoke AI intent parsing for voice queries or long conversational phrases (5+ words)
+    if (query.input_mode === InputMode.VOICE || searchTerm.split(/\s+/).length >= 5) {
       try {
         const intentResult = await extractIntent(searchTerm);
         if (intentResult.entities.medicineName) {
@@ -28,12 +28,14 @@ export class MedicinesService {
     const offset = (query.page - 1) * query.limit;
     const rows = await medicinesRepository.searchByTrigram(searchTerm, query.limit, offset);
 
-    // Fetch composition summaries for the returned medicines
     const medicineIds = rows.map((r) => r.id);
-    const compositions = await prisma.medicineComposition.findMany({
-      where: { medicineId: { in: medicineIds } },
-      include: { ingredient: true },
-    });
+    const compositions =
+      medicineIds.length > 0
+        ? await prisma.medicineComposition.findMany({
+            where: { medicineId: { in: medicineIds } },
+            include: { ingredient: true },
+          })
+        : [];
 
     const compMap = new Map<string, { ingredientName: string; strengthValue: string; strengthUnit: string }[]>();
     for (const comp of compositions) {
@@ -61,19 +63,25 @@ export class MedicinesService {
       similarityScore: r.sim,
     }));
 
-    // Log the search query for demand analytics
-    await medicinesRepository.logSearch({
-      qNorm: searchTerm.toLowerCase(),
-      inputMode: query.input_mode,
-      resolvedMedicineId: items[0]?.id,
-      resultCount: items.length,
-      lang: query.lang,
-      userId,
-    });
+    const total = rows.length > 0 ? Number(rows[0].total_count ?? items.length) : 0;
+
+    // Non-blocking demand analytics log
+    void medicinesRepository
+      .logSearch({
+        qNorm: searchTerm.toLowerCase(),
+        inputMode: query.input_mode,
+        resolvedMedicineId: items[0]?.id,
+        resultCount: total,
+        lang: query.lang,
+        userId,
+      })
+      .catch(() => {
+        // Ignore analytics logging errors on search hot path
+      });
 
     return {
       items,
-      total: items.length,
+      total,
     };
   }
 

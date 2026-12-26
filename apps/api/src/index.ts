@@ -1,9 +1,12 @@
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
-import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import { env } from '@medifind/config';
+import { prisma } from '@medifind/db';
+import { logger, requestLogger } from './lib/logger.js';
+import { startQueue, stopQueue } from './lib/queue.js';
+import { createRateLimiter, disconnectRedis } from './lib/rateLimit.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { adminRouter } from './modules/admin/admin.router.js';
 import { authRouter } from './modules/auth/auth.router.js';
@@ -21,7 +24,15 @@ import { requestsRouter, reservationsRouter } from './modules/requests/requests.
 
 export const app: express.Express = express();
 
-// Security Middlewares
+if (env.NODE_ENV === 'production') {
+  app.set('trust proxy', 1);
+}
+
+app.set('json replacer', (_key: string, value: unknown) =>
+  typeof value === 'bigint' ? value.toString() : value
+);
+
+// Security & Observability Middlewares
 app.use(helmet());
 app.use(
   cors({
@@ -31,13 +42,13 @@ app.use(
 );
 app.use(cookieParser());
 app.use(express.json({ limit: '5mb' }));
+app.use(requestLogger);
 
-// Rate Limiting (100 requests per 15 mins for standard endpoints)
-const globalLimiter = rateLimit({
+// Distributed Rate Limiting (200 requests per 15 mins for standard endpoints)
+const globalLimiter = createRateLimiter({
+  prefix: 'global',
   windowMs: 15 * 60 * 1000,
   max: 200,
-  standardHeaders: true,
-  legacyHeaders: false,
   message: { error: 'Too many requests from this IP, please try again later.' },
 });
 app.use(globalLimiter);
@@ -63,18 +74,40 @@ app.use(errorHandler);
 
 if (process.env.NODE_ENV !== 'test') {
   const server = app.listen(env.PORT, () => {
-    // eslint-disable-next-line no-console
-    console.info(`🚀 MediFind API server listening on http://localhost:${env.PORT}`);
+    logger.info('api_server_listening', { port: env.PORT });
+    void startQueue();
   });
 
-  const shutdown = () => {
-    // eslint-disable-next-line no-console
-    console.info('Gracefully shutting down MediFind API...');
-    server.close(() => {
-      process.exit(0);
+  let isShuttingDown = false;
+  const shutdown = async (signal: string) => {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    logger.info('api_shutdown_initiated', { signal });
+
+    const forceTimer = setTimeout(() => {
+      logger.error('api_shutdown_forced_timeout');
+      process.exit(1);
+    }, 10000);
+    forceTimer.unref();
+
+    server.close(async () => {
+      try {
+        await Promise.allSettled([stopQueue(), disconnectRedis(), prisma.$disconnect()]);
+        logger.info('api_shutdown_complete');
+        process.exit(0);
+      } catch (err) {
+        logger.error('api_shutdown_error', {
+          error: err instanceof Error ? err.message : String(err),
+        });
+        process.exit(1);
+      }
     });
   };
 
-  process.on('SIGTERM', shutdown);
-  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', () => {
+    void shutdown('SIGTERM');
+  });
+  process.on('SIGINT', () => {
+    void shutdown('SIGINT');
+  });
 }
