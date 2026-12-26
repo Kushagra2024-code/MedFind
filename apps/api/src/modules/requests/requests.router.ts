@@ -1,5 +1,7 @@
 import { Router } from 'express';
+import { UserRole } from '@medifind/shared';
 import { createRateLimiter } from '../../lib/rateLimit.js';
+import { authenticateJwt, requireRoles } from '../../middleware/auth.js';
 import { requestsController } from './requests.controller.js';
 
 export const requestsRouter: Router = Router();
@@ -25,8 +27,12 @@ const reservationsLimiter = createRateLimiter({
 requestsRouter.post('/', requestsLimiter, (req, res, next) =>
   requestsController.broadcastRequest(req, res, next)
 );
-requestsRouter.get('/nearby', requestsLimiter, (req, res, next) =>
-  requestsController.getNearbyRequests(req, res, next)
+requestsRouter.get(
+  '/nearby',
+  requestsLimiter,
+  authenticateJwt,
+  requireRoles(UserRole.PHARMACY_OWNER, UserRole.PHARMACY_STAFF, UserRole.ADMIN),
+  (req, res, next) => requestsController.getNearbyRequests(req, res, next)
 );
 
 // /api/reservations routes

@@ -21,3 +21,9 @@ export const createReservationSchema = z.object({
 });
 
 export type CreateReservationInput = z.infer<typeof createReservationSchema>;
+
+export const getNearbyRequestsQuerySchema = z.object({
+  lat: z.coerce.number().min(-90, 'Latitude must be between -90 and 90').max(90, 'Latitude must be between -90 and 90').default(26.8467),
+  lng: z.coerce.number().min(-180, 'Longitude must be between -180 and 180').max(180, 'Longitude must be between -180 and 180').default(80.9462),
+  radius: z.coerce.number().min(0.5).max(25).default(5),
+});

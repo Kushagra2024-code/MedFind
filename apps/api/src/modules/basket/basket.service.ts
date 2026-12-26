@@ -124,10 +124,8 @@ export class BasketService {
       });
     }
 
-    // 2. Query nearby pharmacies using PostGIS ST_DWithin & ST_Distance
-    const verifyFilter = dto.verifiedOnly ? `AND p.verify_status = 'VERIFIED'` : '';
-    const nearbyPharmacies = await prisma.$queryRawUnsafe<NearbyPharmacyPostgisRow[]>(
-      `
+    // 2. Query nearby verified pharmacies using PostGIS ST_DWithin & ST_Distance
+    const nearbyPharmacies = await prisma.$queryRaw<NearbyPharmacyPostgisRow[]>`
       SELECT
         p.id,
         p.name,
@@ -135,24 +133,20 @@ export class BasketService {
         p.address_line,
         p.pincode,
         p.phone,
-        ROUND(ST_Distance(p.location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography))::integer AS distance_meters,
+        ROUND(ST_Distance(p.location, ST_SetSRID(ST_MakePoint(${dto.lng}, ${dto.lat}), 4326)::geography))::integer AS distance_meters,
         p.verify_status::text AS verify_status
       FROM pharmacies p
       WHERE p.deleted_at IS NULL
         AND p.location IS NOT NULL
-        ${verifyFilter}
+        AND p.verify_status = 'VERIFIED'
         AND ST_DWithin(
           p.location,
-          ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography,
-          $3
+          ST_SetSRID(ST_MakePoint(${dto.lng}, ${dto.lat}), 4326)::geography,
+          ${dto.radius_m}
         )
       ORDER BY distance_meters ASC
       LIMIT 50
-      `,
-      dto.lng,
-      dto.lat,
-      dto.radius_m
-    );
+    `;
 
     const pharmacyMap = new Map<string, NearbyPharmacyPostgisRow>(
       nearbyPharmacies.map((p) => [p.id, p])

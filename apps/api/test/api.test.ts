@@ -516,8 +516,35 @@ describe('MediFind Express REST API Endpoints', () => {
       expect(persisted).toBeTruthy();
       expect(persisted!.medicineName).toBe(uniqueName);
 
+      const unauthNearby = await request(app)
+        .get('/api/requests/nearby')
+        .query({ lat: 26.8467, lng: 80.9462, radius: 5 });
+      expect(unauthNearby.status).toBe(401);
+
+      const jwt = (await import('jsonwebtoken')).default;
+      const { env } = await import('@medifind/config');
+      const member = await prisma.pharmacyMember.findFirst({ include: { user: true } });
+      expect(member).toBeTruthy();
+      const pharmacyToken = jwt.sign(
+        {
+          userId: member!.user.id,
+          email: member!.user.email,
+          role: 'PHARMACY_OWNER',
+          language: 'en',
+        },
+        env.JWT_ACCESS_SECRET,
+        { expiresIn: '15m' }
+      );
+
+      const badCoordsRes = await request(app)
+        .get('/api/requests/nearby')
+        .set('Authorization', `Bearer ${pharmacyToken}`)
+        .query({ lat: 999, lng: 80.9462, radius: 5 });
+      expect(badCoordsRes.status).toBe(400);
+
       const nearbyRes = await request(app)
         .get('/api/requests/nearby')
+        .set('Authorization', `Bearer ${pharmacyToken}`)
         .query({ lat: 26.8467, lng: 80.9462, radius: 5 });
       expect(nearbyRes.status).toBe(200);
       const found = (nearbyRes.body.data as Array<{ id: string }>).find(

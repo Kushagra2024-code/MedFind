@@ -1,5 +1,9 @@
 import type { Request, Response, NextFunction } from 'express';
-import { createMedicineRequestSchema, createReservationSchema } from './requests.schema.js';
+import {
+  createMedicineRequestSchema,
+  createReservationSchema,
+  getNearbyRequestsQuerySchema,
+} from './requests.schema.js';
 import { requestsService } from './requests.service.js';
 
 export class RequestsController {
@@ -31,11 +35,9 @@ export class RequestsController {
 
   async getNearbyRequests(req: Request, res: Response, next: NextFunction) {
     try {
-      const lat = parseFloat(req.query.lat as string) || 26.8467;
-      const lng = parseFloat(req.query.lng as string) || 80.9462;
-      const radiusKm = parseFloat(req.query.radius as string) || 5;
+      const { lat, lng, radius } = getNearbyRequestsQuerySchema.parse(req.query);
 
-      const requests = await requestsService.getNearbyRequests(lat, lng, radiusKm);
+      const requests = await requestsService.getNearbyRequests(lat, lng, radius);
       return res.json({
         success: true,
         data: requests,
